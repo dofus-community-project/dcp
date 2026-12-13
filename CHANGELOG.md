@@ -3,6 +3,11 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.1.2
+
+- Le logiciel ne s'ouvre plus en double : le lancer alors qu'il tourne déjà (dans la zone de
+  notification, par exemple après un démarrage avec Windows) ramène sa fenêtre au premier plan.
+
 ## 0.1.1
 
 - Installeur : le titre de la première et de la dernière page n'est plus coupé.

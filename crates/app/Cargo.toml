@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.1.1"
+version = "0.1.2"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/dofus-community-project/dcp"
@@ -39,3 +39,4 @@ windows = { version = "0.58", features = [
     "Win32_UI_WindowsAndMessaging",
 ] }
 tauri-plugin-updater = "2"
+tauri-plugin-single-instance = "2"

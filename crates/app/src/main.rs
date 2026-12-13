@@ -220,6 +220,15 @@ fn main() {
         window::start_with_windows(chosen.get().autostart);
     }
     tauri::Builder::default()
+        // One copy at a time: a second launch (a double click while the first sits in the
+        // notification area) brings the running window forward and ends there.
+        .plugin(tauri_plugin_single_instance::init(|app, _arguments, _folder| {
+            if let Some(main) = app.get_webview_window("main") {
+                let _ = main.unminimize();
+                let _ = main.show();
+                let _ = main.set_focus();
+            }
+        }))
         .manage(chosen)
         .manage(Latest::default())
         .manage(Counted::default())

@@ -1,3 +1,9 @@
+; The product's name is long: with it, the title of the first and of the last page of the
+; installer takes three lines. Without these the third one is cut off. This file is included
+; before the pages are declared, which is where the titles' height is decided.
+!define MUI_WELCOMEPAGE_TITLE_3LINES
+!define MUI_FINISHPAGE_TITLE_3LINES
+
 ; What the uninstaller undoes besides removing the files: the capture service and its firewall
 ; rule (Windows asks for permission, as it did when they were installed) and the entry that
 ; starts the application with the session. Both are removed under the names earlier releases

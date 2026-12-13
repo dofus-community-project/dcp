@@ -106,19 +106,38 @@ Le service ne se connecte pas à internet. Il passe ce qu'il lit au logiciel par
 
 ## Vérifier une version
 
-Chaque version publiée est accompagnée de `SHA256SUMS.txt` : l'empreinte SHA-256 de l'installeur et des deux programmes qu'il contient.
+La dernière version se télécharge toujours à la même adresse : https://github.com/dofus-community-project/dcp/releases/latest/download/DCP-setup.exe
+
+La page de chaque version, sur https://github.com/dofus-community-project/dcp/releases, donne :
+
+- `SHA256SUMS.txt` : l'empreinte SHA-256 de l'installeur et des deux programmes qu'il contient. `DCP-setup.exe` et `DCP-setup-<version>.exe` sont le même fichier, sous deux noms ;
+- le lien de l'analyse VirusTotal de son installeur.
 
 Pour vérifier le fichier que tu as téléchargé, dans PowerShell :
 
 ```
-Get-FileHash .\DCP-setup-0.1.0.exe -Algorithm SHA256
+Get-FileHash .\DCP-setup.exe -Algorithm SHA256
 ```
 
 L'empreinte affichée doit être celle de `SHA256SUMS.txt`.
 
-Pour comparer avec le code, compile la même version toi-même (voir ci-dessous) et compare les empreintes de `DCP.exe` et de `dcp-reader-service.exe` avec celles publiées. Une autre version de Rust ou de l'outil Tauri peut donner d'autres empreintes : `BUILD.txt`, publié avec chaque version, dit lesquelles ont servi. L'installeur lui-même contient l'heure de sa fabrication : son empreinte change à chaque compilation, celles des deux programmes non.
+### Ce que Windows affiche au lancement de l'installeur
 
-Analyse VirusTotal de chaque version : <!-- lien VirusTotal de la version, à ajouter à chaque publication -->
+Les programmes ne sont pas signés, et le fichier est récent : Windows SmartScreen l'arrête avec l'écran « Windows a protégé votre ordinateur ». Pour continuer : « Informations complémentaires », puis « Exécuter quand même ». Cet écran ne dit rien du contenu du fichier ; il dit que Windows ne connaît pas encore son éditeur. Vérifie l'empreinte avant de continuer.
+
+### Analyses VirusTotal
+
+Un programme nouveau et non signé est couramment signalé par quelques moteurs qui jugent sur l'allure du fichier (heuristiques) et non sur ce qu'il fait. Le résultat de chaque version est donné tel quel :
+
+| Version | Résultat | Analyse |
+|---|---|---|
+| 0.1.0 | 3 moteurs sur 69 le signalent (Arctic Wolf, SecureAge, Trapmine), aucun des grands antivirus | https://www.virustotal.com/gui/file/a3e5f1787094eacfd31510b1f5fbff903cf81f152bbceb8c23159b853632961d |
+
+<!-- Analyse VirusTotal de chaque nouvelle version : une ligne à ajouter au tableau à sa publication. -->
+
+### Comparer avec le code
+
+Compile la même version toi-même (voir ci-dessous) et compare les empreintes de `DCP.exe` et de `dcp-reader-service.exe` avec celles publiées. Une autre version de Rust ou de l'outil Tauri peut donner d'autres empreintes : `BUILD.txt`, publié avec chaque version, dit lesquelles ont servi. L'installeur lui-même contient l'heure de sa fabrication : son empreinte change à chaque compilation, celles des deux programmes non.
 
 ## Compiler
 
@@ -136,7 +155,7 @@ powershell -ExecutionPolicy Bypass -File scripts\build-release.ps1
 
 Le script compile le service d'écoute, le logiciel et l'installeur, sans aucun chemin de ta machine dans les programmes. Il en sort :
 
-- `dist\DCP-setup-<version>.exe`, l'installeur ;
+- `dist\DCP-setup-<version>.exe`, l'installeur, et `dist\DCP-setup.exe`, le même fichier sous un nom qui ne change pas ;
 - `dist\SHA256SUMS.txt`, les empreintes, et `dist\BUILD.txt`, les versions des outils ;
 - `target\release\DCP.exe` et `target\service\release\dcp-reader-service.exe`.
 

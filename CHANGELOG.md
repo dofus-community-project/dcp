@@ -3,6 +3,14 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.1.1
+
+- Installeur : le titre de la première et de la dernière page n'est plus coupé.
+- Chaque version publie aussi l'installeur sous le nom `DCP-setup.exe`, pour une adresse de
+  téléchargement qui ne change pas :
+  https://github.com/dofus-community-project/dcp/releases/latest/download/DCP-setup.exe
+- Première version proposée par la mise à jour automatique aux logiciels déjà installés.
+
 ## 0.1.0
 
 Première version publiée.

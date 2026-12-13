@@ -52,9 +52,11 @@ jobs:
       # <signing> Nothing is signed for Windows yet. Once a certificate exists, the programs
       # are signed inside scripts/build-release.ps1, where the same mark stands.
 
-      # dist holds the installer, SHA256SUMS.txt and, when the key was there, the installer's
-      # signature and latest.json: installed copies read
-      # releases/latest/download/latest.json to learn of a newer version.
+      # dist holds the installer under two names (with its version, and DCP-setup.exe, so that
+      # releases/latest/download/DCP-setup.exe is always the latest), SHA256SUMS.txt, BUILD.txt
+      # and, when the key was there, the installer's signature and latest.json: installed
+      # copies read releases/latest/download/latest.json to learn of a newer version, which
+      # points at the installer named with its version.
       - name: Release
         shell: pwsh
         env:

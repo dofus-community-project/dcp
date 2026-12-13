@@ -9,7 +9,8 @@
 #
 # What comes out, in dist\:
 #   DCP-setup-<version>.exe       the installer
-#   SHA256SUMS.txt                sums of the installer and of the two programs it holds
+#   DCP-setup.exe                 the same file, under a name that does not change
+#   SHA256SUMS.txt                sums of the installer (under both names) and of the two programs it holds
 #   BUILD.txt                     versions of the tools they were built with
 #   DCP-setup-<version>.exe.sig   signature of the installer for automatic updates, and
 #   latest.json                   what installed copies read to learn of this version:
@@ -88,7 +89,12 @@ try {
     $installer = Join-Path $dist $name
     Copy-Item $built.FullName $installer -Force
 
-    $programs = @($installer, (Join-Path $root "target\release\DCP.exe"), (Join-Path $root "target\service\release\dcp-reader-service.exe"))
+    # The same installer under a name that never changes, for an address that never changes:
+    # releases/latest/download/DCP-setup.exe is always the latest one.
+    $steady = Join-Path $dist "DCP-setup.exe"
+    Copy-Item $installer $steady -Force
+
+    $programs = @($installer, $steady, (Join-Path $root "target\release\DCP.exe"), (Join-Path $root "target\service\release\dcp-reader-service.exe"))
     $sums = $programs | ForEach-Object { "{0}  {1}" -f (Get-FileHash $_ -Algorithm SHA256).Hash.ToLower(), (Split-Path -Leaf $_) }
     Set-Content -Path (Join-Path $dist "SHA256SUMS.txt") -Value $sums -Encoding ascii
     $sums | ForEach-Object { Write-Host $_ }

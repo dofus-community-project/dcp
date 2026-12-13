@@ -1,0 +1,24 @@
+[package]
+name = "reader-service"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/dofus-community-project/dcp"
+description = "Windows service that reads the game's traffic for the application"
+
+# The program Windows shows when it asks for permission, and in its list of services.
+[[bin]]
+name = "dcp-reader-service"
+path = "src/main.rs"
+
+[dependencies]
+reader = { path = "../reader" }
+windows-service = "0.7"
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Security",
+    "Win32_Security_Authorization",
+    "Win32_Storage_FileSystem",
+    "Win32_System_IO",
+    "Win32_System_Pipes",
+] }

@@ -1,0 +1,4 @@
+[workspace]
+resolver = "2"
+members = ["crates/app", "crates/forge", "crates/locator", "crates/protocol", "crates/reader", "crates/service"]
+exclude = ["essais"]

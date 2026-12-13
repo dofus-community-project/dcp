@@ -1,0 +1,631 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  /* The same identity as the site: a night ground, gold for the brand, the points and the main
+     action, mint for what is on and what passes. Lime stays the colour of the "+N" chips, as in game. */
+  :root { --deep: #131129; --text: #f5f2ff; --soft: #c8c2e8; --mute: #9089b9; --lime: #c9e23a; --green: #8fd14f; --amber: #f0a843; --gold: #ffc94d; --gold-deep: #f0a51f; --mint: #5fe3a6;
+          --out: cubic-bezier(.22, 1, .36, 1); --spring: cubic-bezier(.34, 1.56, .64, 1); }
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+  .sign { width: 1em; height: 1em; vertical-align: -.14em; flex: none; }
+  .earned .line .sign { width: 22px; height: 22px; color: var(--gold); align-self: center; }
+  .counts { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 6px; color: var(--gold); background: rgba(255, 201, 77, .13); font-size: 12px; }
+  html, body { margin: 0; height: 100%; }
+  body { background: radial-gradient(520px 260px at 50% -120px, rgba(140, 110, 255, .3), transparent 70%), linear-gradient(180deg, #1c1838 0%, #151230 100%); color: var(--text); font: 13px/1.45 "Segoe UI", sans-serif; user-select: none; display: flex; flex-direction: column; overflow: hidden; }
+  header { height: 42px; flex: none; display: flex; align-items: center; padding: 0 6px 0 16px; gap: 10px; }
+  header .mark { width: 22px; height: 22px; pointer-events: none; }
+  /* Points earned: the "give" arrow jumps and flashes for an instant. */
+  header .mark { overflow: visible; } .mark .flash { opacity: 0; }
+  .mark.gained .give, .mark.gained .flash { animation: mark-lift .45s cubic-bezier(.34, 1.56, .64, 1); }
+  .mark.gained .flash { animation: mark-lift .45s cubic-bezier(.34, 1.56, .64, 1), mark-flash .6s ease-out; }
+  .mark.gained .egg { transform-box: fill-box; transform-origin: 50% 80%; animation: mark-squash .3s ease-out; }
+  .earned .line b.up { animation: count-up .5s cubic-bezier(.34, 1.56, .64, 1); display: inline-block; }
+  @keyframes mark-lift { 40% { transform: translateY(-5px); } }
+  @keyframes mark-flash { from { opacity: 1; } to { opacity: 0; } }
+  @keyframes mark-squash { 30% { transform: scale(1.05, .96); } }
+  @keyframes count-up { 30% { transform: translateY(-3px) scale(1.08); color: #fff; } }
+  header .brand { font-weight: 600; font-size: 13px; letter-spacing: .01em; color: var(--text); margin-left: 2px; pointer-events: none; white-space: nowrap; }
+  header .grow { flex: 1; align-self: stretch; }
+  header button { width: 34px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--mute); font: 15px "Segoe UI", sans-serif; cursor: pointer; }
+  header button { transition: background .12s, color .12s, transform .12s; }
+  header button:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
+  header button:active, .back:active, .more:active { transform: scale(.92); }
+  /* One view at a time: the settings, what is listened to, or what has left the machine. */
+  .view { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 16px 18px; scrollbar-gutter: stable; }
+  /* A view arrives from the top down: its first blocks rise one after the other, briefly. */
+  .view > * { animation: rise .32s var(--out) backwards; }
+  .view > :nth-child(2) { animation-delay: .03s; } .view > :nth-child(3) { animation-delay: .06s; } .view > :nth-child(4) { animation-delay: .09s; }
+  .view > :nth-child(5) { animation-delay: .12s; } .view > :nth-child(n+6) { animation-delay: .15s; }
+  @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  /* A thin bar that only shows while the window is hovered, instead of the system's wide one. */
+  .view::-webkit-scrollbar, .lines::-webkit-scrollbar { width: 6px; }
+  .view::-webkit-scrollbar-track, .lines::-webkit-scrollbar-track { background: transparent; }
+  .view::-webkit-scrollbar-thumb, .lines::-webkit-scrollbar-thumb { background: transparent; border-radius: 99px; }
+  .view:hover::-webkit-scrollbar-thumb, .lines:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); }
+  .view::-webkit-scrollbar-thumb:hover, .lines::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .3); }
+  .status { display: flex; align-items: center; gap: 11px; background: var(--deep); border-radius: 12px; padding: 12px 14px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--mute); flex: none; }
+  .dot.on { background: var(--mint); box-shadow: 0 0 0 4px rgba(95, 227, 166, .18); }
+  .dot.pop { animation: dot-pop .5s var(--spring); }
+  @keyframes dot-pop { from { transform: scale(.3); } }
+  .status .title.said { animation: said .3s var(--out); }
+  @keyframes said { from { opacity: 0; transform: translateY(3px); } }
+  .dot.off { background: var(--amber); box-shadow: 0 0 0 4px rgba(240, 168, 67, .16); }
+  .status .title { font-weight: 600; }
+  .status .detail { font-size: 11.5px; color: var(--mute); }
+  .status .server { margin-left: auto; font-size: 11.5px; color: var(--soft); background: rgba(180, 155, 255, .16); padding: 4px 10px; border-radius: 99px; white-space: nowrap; }
+  .action { display: block; width: 100%; margin-top: 10px; font: inherit; font-weight: 700; color: #5a3a00; background: var(--gold); border: 0; border-radius: 99px; padding: 10px 11px; cursor: pointer;
+            box-shadow: 0 3px 0 #b97a10, 0 10px 22px rgba(240, 165, 31, .22); transition: filter .12s, transform .12s var(--out), box-shadow .12s var(--out); }
+  .action:hover { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 4px 0 #b97a10, 0 12px 24px rgba(240, 165, 31, .28); }
+  .action:active { transform: translateY(2px); box-shadow: 0 1px 0 #b97a10; transition-duration: .05s; }
+  .action:disabled { opacity: .55; cursor: default; filter: none; transform: none; box-shadow: 0 3px 0 #b97a10; }
+  /* A newer version is out: said quietly under the state, installed only when asked. */
+  .update { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; margin-top: 10px; padding: 10px 12px 10px 14px; border-radius: 12px; background: rgba(95, 227, 166, .06); animation: said .3s var(--out); }
+  .update .said { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); }
+  .update .said b { color: var(--text); font-weight: 600; }
+  .update button { grid-row: 2; grid-column: 2; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--mint); background: none; border: 1px solid rgba(95, 227, 166, .45); border-radius: 99px; padding: 5px 11px; cursor: pointer; white-space: nowrap; transition: background .12s, transform .12s; }
+  .update button:hover { background: rgba(95, 227, 166, .12); } .update button:active { transform: scale(.96); }
+  .update button:disabled { opacity: .6; cursor: default; background: none; transform: none; }
+  .update .note { grid-row: 2; grid-column: 1; font-size: 11px; color: var(--mute); text-wrap: pretty; }
+  h2 { font-size: 11px; font-weight: 500; color: var(--mute); letter-spacing: .09em; text-transform: uppercase; margin: 20px 2px 8px; display: flex; align-items: center; }
+  h2 .legend { margin-left: auto; text-transform: none; letter-spacing: 0; color: var(--gold); display: inline-flex; align-items: center; gap: 5px; }
+  .item { border-radius: 11px; background: rgba(255, 255, 255, .045); margin-top: 6px; transition: background .15s; }
+  .item .row { display: flex; gap: 10px; align-items: center; padding: 11px 12px; }
+  .item .body { flex: 1; }
+  .more { width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .07); color: var(--mute); font: 600 12px "Segoe UI", sans-serif; cursor: pointer; flex: none; transition: background .12s, color .12s, transform .12s; }
+  .more:hover, .item.open .more { background: rgba(255, 201, 77, .16); color: var(--gold); }
+  .switch { cursor: pointer; }
+  h2 .more { margin-left: 8px; text-transform: none; letter-spacing: 0; }
+  h2.open .more { background: rgba(255, 201, 77, .16); color: var(--gold); }
+  .about-overlay { display: none; margin: 0 2px 10px; font-size: 12px; color: var(--soft); line-height: 1.5; }
+  h2.open + .about-overlay { display: block; animation: unfold .24s var(--out); }
+  /* What a "?" opens unfolds from its line. */
+  @keyframes unfold { from { opacity: 0; transform: translateY(-5px); } }
+  .about-overlay p { margin: 0 0 6px; }
+  .about-overlay b { color: var(--text); font-weight: 600; }
+  /* The personal tools: one line at home, their own view behind it. */
+  .item.go { cursor: pointer; }
+  .item.go:hover { background: rgba(255, 255, 255, .08); } .item.go:active { background: rgba(255, 255, 255, .11); }
+  .item.go .count { font-size: 11.5px; color: var(--mute); white-space: nowrap; }
+  .item.go .count.some { color: var(--mint); }
+  .item.go .chev { width: 14px; height: 14px; color: var(--mute); flex: none; transition: transform .2s var(--spring), color .12s; }
+  .item.go:hover .chev { transform: translateX(3px); color: var(--gold); }
+  .tools .top { display: flex; align-items: center; gap: 4px; margin: 2px 0 8px -8px; }
+  .tools h1 { font-size: 16px; font-weight: 600; margin: 0; }
+  .tools .lead { margin: 0 2px 10px; font-size: 12.5px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
+  .tools .same { margin: 12px 2px 0; }
+  .why .needs { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; color: var(--soft); line-height: 1.55; }
+  .why .needs li { display: flex; gap: 7px; }
+  .why .needs li::before { content: "+"; color: var(--mint); font-weight: 600; }
+  /* What a tool will need and that is not listened to yet: said, and told apart. */
+  .why .needs.later { color: var(--mute); }
+  .why .needs.later li::before { content: "·"; color: var(--mute); }
+  .why .label { margin: 8px 0 0; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .tools .soon { margin: 12px 2px 0; font-size: 11.5px; color: var(--mute); line-height: 1.5; }
+  .why { display: none; padding: 0 12px 12px; }
+  .item.open .why { display: block; animation: unfold .24s var(--out); }
+  .why p { margin: 8px 0 0; font-size: 12px; color: var(--soft); line-height: 1.5; }
+  .demo { background: var(--deep); border-radius: 9px; padding: 9px 11px; display: flex; align-items: center; gap: 8px; font-size: 11.5px; white-space: nowrap; }
+  .demo .l { color: var(--mute); text-transform: uppercase; letter-spacing: .05em; font-size: 9.5px; }
+  .demo i { width: 1px; height: 14px; background: rgba(255, 255, 255, .12); }
+  .demo .lime { color: var(--lime); }
+  .demo.runes { gap: 10px; }
+  .demo .cell { width: 40px; border-radius: 7px; background: #2b2a52; text-align: center; overflow: hidden; }
+  .demo .cell em { display: block; font-style: normal; font-weight: 600; padding: 5px 0 3px; }
+  .demo .cell b { display: block; font-size: 10px; background: rgba(20, 21, 31, .88); padding: 1px 0 2px; }
+  .good { color: var(--green); } .fair { color: var(--amber); } .poor { color: #ff6b5e; }
+  .earned { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: linear-gradient(135deg, rgba(255, 201, 77, .14), rgba(255, 201, 77, .03)); border: 1px solid rgba(255, 201, 77, .26); }
+  .earned .line { display: flex; align-items: baseline; gap: 8px; }
+  .earned .line b { font-size: 24px; font-weight: 700; color: var(--gold); line-height: 1; font-variant-numeric: tabular-nums; }
+  .earned .line span { font-size: 12px; color: var(--soft); }
+  .earned .rule { font-size: 11.5px; color: var(--soft); margin-top: 7px; }
+  .earned .rule span { color: var(--mint); font-weight: 600; }
+  .earned .bolt { width: 13px; height: 13px; fill: var(--mint); vertical-align: -2px; margin-right: 3px; }
+  .earned .soon { font-size: 11px; color: var(--mute); margin-top: 2px; }
+  .account { margin-top: 10px; padding: 12px 14px; border-radius: 12px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); }
+  .account .lead { font-size: 12.5px; color: var(--soft); }
+  .account .lead b { color: #fff; font-weight: 600; }
+  .account .hint { font-size: 11px; color: var(--mute); margin-top: 6px; }
+  .account a { color: var(--soft); text-decoration: underline; cursor: pointer; }
+  .account .go { display: block; margin-top: 10px; font: inherit; font-size: 12.5px; font-weight: 700; color: #5a3a00; background: var(--gold); border: 0; border-radius: 99px; padding: 8px 18px; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 0 #b97a10; transition: filter .12s, transform .12s var(--out), box-shadow .12s; }
+  .account .go:hover { filter: brightness(1.06); } .account .go:active { transform: translateY(2px); box-shadow: 0 0 0 #b97a10; }
+  .account .go:disabled { opacity: .5; cursor: default; }
+  /* The code the page in the browser must show: large, spaced, easy to compare. It settles in once. */
+  .account .code { margin: 2px 0 9px; padding: 11px 0 12px; text-align: center; font: 600 25px/1 Consolas, "Cascadia Mono", monospace; letter-spacing: .14em; color: var(--gold); background: rgba(0, 0, 0, .25); border-radius: 10px; user-select: text; animation: code-in .34s var(--spring); }
+  @keyframes code-in { from { opacity: 0; transform: scale(.94); } }
+  .account .links { display: flex; gap: 14px; margin-top: 8px; font-size: 11.5px; }
+  .account .links a + a { margin-left: auto; }
+  .account .copy { margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .07); font-size: 11.5px; color: var(--soft); }
+  .account .copy .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+  .account .copy code { flex: 1; min-width: 0; font: 11px Consolas, monospace; color: var(--text); background: rgba(0, 0, 0, .25); border-radius: 7px; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; }
+  .account .copy button { font: inherit; font-size: 11.5px; font-weight: 600; color: var(--soft); background: none; border: 1px solid rgba(255, 255, 255, .18); border-radius: 99px; padding: 4px 11px; cursor: pointer; white-space: nowrap; transition: color .12s, border-color .12s; }
+  .account .copy button:hover { color: var(--text); border-color: rgba(255, 255, 255, .34); }
+  /* The account's state changes in place: the new one settles in. */
+  .account [data-state]:not([hidden]), .account .problem:not([hidden]) { animation: said .3s var(--out); }
+  .account .problem { font-size: 11.5px; color: #f0a843; margin-top: 8px; }
+  .item .name { font-weight: 600; display: flex; align-items: center; gap: 7px; }
+  .item .what { font-size: 11.5px; color: var(--mute); margin-top: 1px; text-wrap: pretty; }
+  .chip { font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 99px; color: var(--amber); background: rgba(240, 168, 67, .13); }
+  .switch { width: 34px; height: 20px; border-radius: 99px; background: #3d3a66; position: relative; flex: none; transition: background .2s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #d7d8ea; transition: left .26s var(--spring), background .2s, transform .12s; }
+  .switch:active::after { transform: scale(.88); }
+  .switch.on { background: var(--mint); }
+  .switch.on::after { left: 16px; background: #063c25; }
+  .foot { margin: 18px 2px 0; font-size: 11px; color: var(--mute); }
+  .foot .links { display: flex; gap: 14px; }
+  .foot a { color: var(--soft); cursor: pointer; }
+  .foot a:hover { color: var(--text); }
+  .foot a + a { margin-left: auto; }
+  .foot .about { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, .06); }
+
+  /* What is listened to, before Windows asks anything. */
+  /* The room left over is shared between the blocks, so that none of them looks adrift. */
+  .reader { padding-top: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 11px; }
+  /* Once allowed, the screen only tells: its blocks follow one another from the top. */
+  .reader.told { justify-content: flex-start; gap: 14px; }
+  .reader .top { display: flex; align-items: center; gap: 8px; }
+  .reader h1 { font-size: 18px; font-weight: 600; margin: 0 2px; letter-spacing: -.005em; }
+  .reader .lead { margin: 8px 2px 0; font-size: 13px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
+  .reader .lead b { color: var(--text); font-weight: 600; }
+  /* The exact list, by what the player has switched on. */
+  .heard { background: var(--deep); border-radius: 12px; padding: 4px 14px; }
+  .heard .group { padding: 9px 0; display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; align-items: baseline; }
+  .heard .group + .group { border-top: 1px solid rgba(255, 255, 255, .06); }
+  .heard .for { font-size: 12.5px; font-weight: 600; color: var(--text); }
+  .heard .state { font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--mint); }
+  .heard .group, .heard .group ul, .heard .for, .heard .state { transition: color .2s; }
+  .heard ul { grid-column: 1 / -1; list-style: none; margin: 0; padding: 0; font-size: 12px; color: var(--soft); line-height: 1.55; }
+  .heard li { display: flex; gap: 7px; }
+  .heard li::before { content: "·"; color: var(--mute); }
+  .heard .group.off .for, .heard .group.off ul { color: var(--mute); }
+  .heard .group.off ul { text-decoration: line-through; text-decoration-color: rgba(255, 255, 255, .18); }
+  .heard .group.off .state { color: var(--mute); }
+  .does { list-style: none; margin: 0 2px; padding: 0; display: grid; gap: 7px; font-size: 12.5px; line-height: 1.45; }
+  .does li { display: flex; gap: 9px; align-items: baseline; }
+  .does li::before { flex: none; width: 14px; text-align: center; font-weight: 700; font-size: 12px; }
+  .does .yes::before { content: "✓"; color: var(--mint); }
+  .does .no { color: var(--soft); }
+  .does .no::before { content: "✕"; color: #8b8dae; }
+  .reader .shown { margin: 0 2px; font-size: 11.5px; color: var(--mute); line-height: 1.5; }
+  .reader { overflow-y: auto; }
+  .reader .shown b { white-space: nowrap; color: var(--text); font-weight: 600; font-family: Consolas, monospace; font-size: 11.5px; background: rgba(0, 0, 0, .25); padding: 1px 6px; border-radius: 5px; }
+  .reader .item, .reader .action { margin-top: 0; }
+  .after { display: flex; align-items: baseline; gap: 12px; margin: 8px 2px 0; font-size: 11px; color: var(--mute); }
+  a.source { white-space: nowrap; color: var(--soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+  .after a.source { margin-left: 0; font-size: 11px; padding: 0; }
+  .after a { margin-left: auto; font-size: 12px; color: var(--soft); cursor: pointer; white-space: nowrap; padding: 2px 0; }
+  .after a:hover { color: var(--text); }
+
+  /* What has left the machine. */
+  .sent { display: flex; flex-direction: column; padding-bottom: 12px; overflow: hidden; }
+  .sent .top { display: flex; align-items: center; gap: 4px; margin: 2px 0 8px -8px; }
+  .back { width: 28px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--mute); cursor: pointer; display: grid; place-items: center; flex: none; }
+  .back { transition: background .12s, color .12s, transform .12s; }
+  .back:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
+  .back svg { width: 15px; height: 15px; transition: transform .2s var(--spring); } .back:hover svg { transform: translateX(-2px); }
+  .foot a, .after a, .account a { transition: color .12s; }
+  .sent h1 { font-size: 15px; font-weight: 600; margin: 0; }
+  .lines { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; background: var(--deep); border-radius: 12px; }
+  .lines li { display: grid; grid-template-columns: 38px 1fr auto; column-gap: 8px; align-items: baseline; padding: 8px 12px 8px 14px; overflow: hidden; }
+  .lines li + li { border-top: 1px solid rgba(255, 255, 255, .05); }
+  .lines time { grid-row: 1 / 3; font-size: 11.5px; color: var(--mute); font-variant-numeric: tabular-nums; }
+  .lines time small { display: block; font-size: 10px; opacity: .8; }
+  .lines .about { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .lines .kind { grid-column: 2 / 4; font-size: 11.5px; color: var(--soft); text-wrap: balance; }
+  .lines .tag { font-size: 9.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--mute); }
+  .lines .kind i { font-style: normal; color: var(--mute); }
+  .lines .pts { font-size: 12px; font-weight: 600; color: var(--lime); white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+  .lines .asked .about { font-weight: 400; color: var(--soft); }
+  .lines .asked .kind { color: var(--mute); }
+  /* A line that has just left: it opens its place and settles in. */
+  .lines li.fresh { animation: line-in .42s cubic-bezier(.2, .8, .2, 1); }
+  .lines li.fresh .about, .lines li.fresh time { animation: line-lit 1.6s ease-out; }
+  @keyframes line-in { from { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; transform: translateY(8px); } to { max-height: 64px; } }
+  @keyframes line-lit { from { color: var(--gold); } }
+  .none { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 0 34px; color: var(--soft); background: var(--deep); border-radius: 12px; line-height: 1.5; }
+  .none .sign { width: 26px; height: 26px; color: rgba(255, 201, 77, .55); }
+  .sent .foot { margin-top: 10px; }
+  .sent .foot code { font: 11px Consolas, monospace; color: var(--soft); }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <!-- The sign of sharing: what you give, what you get. Used wherever something earns points. -->
+  <symbol id="sign" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 19V5.5M3.5 10 8 5.5l4.5 4.5"/><path d="M16 5v13.5M11.5 14l4.5 4.5 4.5-4.5" opacity=".55"/>
+  </symbol>
+</svg>
+<header data-tauri-drag-region>
+  <svg class="mark" id="mark" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="mark-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc94d"/><stop offset="1" stop-color="#f0a51f"/></linearGradient><mask id="mark-cut"><rect width="100" height="100" fill="#fff"/><g fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path class="give" d="M38 74V34M29 43l9-9 9 9"/><path d="M62 54v26M54 72l8 8 8-8"/></g></mask></defs><path class="egg" d="M50 7C71 7 87 43 87 62c0 20-15 32-37 32S13 82 13 62C13 43 29 7 50 7Z" fill="url(#mark-gold)" mask="url(#mark-cut)"/><path class="flash" d="M38 74V34M29 43l9-9 9 9" fill="none" stroke="#5fe3a6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand">Dofus Community Project</span><span class="grow" data-tauri-drag-region></span>
+  <button id="minimize" title="Réduire">–</button><button id="close" title="Fermer la fenêtre. Le logiciel reste près de l'horloge et ne lit rien tant que Dofus est fermé.">✕</button>
+</header>
+
+<main class="view" id="home">
+  <div class="status">
+    <span class="dot" id="dot"></span>
+    <div><div class="title" id="state">Démarrage…</div><div class="detail" id="detail"></div></div>
+    <span class="server" id="server" hidden></span>
+  </div>
+  <button class="action" id="install" hidden>Autoriser l'écoute</button>
+
+  <div class="update" id="update" hidden>
+    <span class="said">Mise à jour disponible : version <b id="update-version"></b></span>
+    <button id="update-go">Installer la mise à jour</button>
+    <div class="note" id="update-note"></div>
+  </div>
+
+  <div class="earned" id="earned" hidden>
+    <div class="line"><svg class="sign"><use href="#sign"/></svg><b id="kept">0</b><span>points gagnés en partageant</span></div>
+    <div class="rule" id="access"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4.5 13.5h6L9.5 22l10-12.5h-6.2z"/></svg><span id="credit">5</span> accès temps réel sur le site · 10 points = 1 accès</div>
+    <div class="soon" id="always">En jeu, les prix au-dessus de ton HDV sont toujours en temps réel.</div>
+  </div>
+
+  <div class="account" id="account" hidden>
+    <div data-state="out">
+      <div class="lead"><b>Connecte-toi pour partager.</b> Sans compte, rien ne part de ton PC et tu ne gagnes pas de points.</div>
+      <button class="go" id="signin">Se connecter</button>
+      <div class="hint">Ça ouvre le site DCP dans ton navigateur. Tu confirmes là-bas, et le logiciel se connecte.</div>
+    </div>
+    <div data-state="waiting" hidden>
+      <div class="code" id="code"></div>
+      <div class="lead">Une page s'est ouverte dans ton navigateur. Vérifie qu'elle affiche ce code, puis confirme.</div>
+      <div class="links"><a id="reopen">Rouvrir la page</a><a id="cancel">Annuler</a></div>
+      <div class="copy" id="copy" hidden>Ton navigateur ne s'est pas ouvert. Ouvre cette adresse toi-même&nbsp;:
+        <div class="row"><code id="address"></code><button id="copy-go">Copier</button></div>
+      </div>
+    </div>
+    <div data-state="in" hidden>
+      <div class="lead"><b>Connecté : <span id="who"></span>.</b></div>
+      <div class="hint">Tes points sont sur ton compte. <a id="signout">Se déconnecter</a></div>
+    </div>
+    <div class="problem" id="problem" hidden></div>
+  </div>
+
+  <h2 id="overlay-title">Overlay en jeu <button class="more" title="Ce que c'est">?</button></h2>
+  <div class="about-overlay">
+    <p>Une fenêtre de DCP posée <b>par-dessus le jeu</b>, discrète, à la façon de Discord.</p>
+    <p>Pour savoir où se placer, DCP reconnaît à l'écran les fenêtres de l'HDV et de l'atelier (reconnaissance de pixels). Pour savoir quel objet tu regardes, il s'appuie sur l'écoute passive déjà en place.</p>
+    <p><b>Aucune modification du client</b> : aucun fichier du jeu n'est touché, rien n'est envoyé au jeu.</p>
+  </div>
+  <div class="item" data-switch="overlay_market">
+    <div class="row"><div class="body"><div class="name">HDV</div><div class="what">Les prix des autres joueurs, sur l'objet que tu regardes.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
+    <div class="why">
+      <div class="demo bar"><span class="l">Le moins cher</span><b class="lime">2,39 M</b><i></i><span class="l">Beau jet dès</span><b>3,12 M</b></div>
+      <p>Tu ouvres un objet à l'HDV : une barre s'affiche au-dessus de la fenêtre. Le moins cher du moment, le prix des bons et des beaux jets, les ventes par jour.</p>
+      <p>La barre est dans une fenêtre à part, par-dessus le jeu. Le jeu n'est pas modifié.</p>
+    </div>
+  </div>
+  <div class="item" data-switch="overlay_forge">
+    <div class="row"><div class="body"><div class="name">Forgemagie <span class="chip">bêta</span></div><div class="what">Le % de réussite de chaque rune, avant de cliquer.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
+    <div class="why">
+      <div class="demo runes"><span class="cell"><em>246</em><b class="good">91 %</b></span><span class="cell"><em>59</em><b class="fair">64 %</b></span><span class="cell"><em>7</em><b class="poor">34 %</b></span></div>
+      <p>Sous chaque rune, sa chance de passer, recalculée après chaque rune. Vert ça passe bien, orange c'est moyen, rouge c'est risqué.</p>
+      <p>C'est une bêta : sur les petits objets, les % sont encore approximatifs.</p>
+    </div>
+  </div>
+
+  <h2>Ce que j'envoie <span class="legend"><svg class="sign"><use href="#sign"/></svg> rapporte des points</span></h2>
+  <div class="item" data-switch="share_market">
+    <div class="row"><div class="body"><div class="name">Les prix que je vois à l'HDV <span class="counts" title="Rapporte des points"><svg class="sign"><use href="#sign"/></svg></span></div><div class="what">Ils mettent le site à jour pour les autres joueurs.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
+    <div class="why">
+      <p>Quand tu ouvres un objet, une catégorie ou un cours des ventes, le logiciel partage ce que ton jeu vient de recevoir : des prix, des jets, des ventes. Quand ça apporte du nouveau, tu gagnes des points.</p>
+      <p>Ne partent jamais : ta discussion, le nom de ton personnage, tes identifiants.</p>
+      <p>Éteint : tu ne partages plus rien de l'HDV et tu ne gagnes plus de points avec.</p>
+    </div>
+  </div>
+  <div class="item" data-switch="share_forge">
+    <div class="row"><div class="body"><div class="name">Mes résultats de forgemagie <span class="counts" title="Rapporte des points"><svg class="sign"><use href="#sign"/></svg></span></div><div class="what">Pour que les % soient justes pour tout le monde.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
+    <div class="why">
+      <p>Pour chaque rune jouée : l'objet, la rune, si elle est passée, ce que l'objet a perdu. Rattachés à ton compte pour tes points, jamais affichés avec ton adresse.</p>
+      <p>Ton historique complet reste aussi sur ton PC.</p>
+    </div>
+  </div>
+
+  <h2>Mes outils sur le site <span class="legend" style="color:var(--mute)">éteints par défaut</span></h2>
+  <div class="item go" id="tools-open">
+    <div class="row"><div class="body"><div class="name">Achat-revente, forgemagie, bénéfices, journal</div><div class="what">Pour toi seul. Tu choisis outil par outil ce qui est écouté en plus.</div></div><span class="count" id="tools-count">Aucun activé</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>
+  </div>
+
+  <h2>Le logiciel</h2>
+  <div class="item" data-switch="autostart">
+    <div class="row"><div class="body"><div class="name">Lancer avec Windows</div><div class="what">Il attend près de l'horloge. Tant que Dofus est fermé, il ne retient rien.</div></div><span class="switch"></span></div>
+  </div>
+
+  <div class="foot">
+    <div class="links"><a id="journal">Voir tout ce qui est parti</a><a id="heard">Voir ce qui est écouté</a><a id="remove" hidden>Retirer l'écoute</a></div>
+    <div class="about"><span id="version"></span> · Projet de joueurs, sans lien avec Ankama.<br>Le code source est accessible sur <a class="source"></a></div>
+  </div>
+</main>
+
+<section class="view reader" id="reader" hidden>
+  <div>
+    <div class="top"><button class="back" id="heard-back" title="Retour" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="reader-title">Autoriser l'écoute passive</h1></div>
+    <p class="lead" id="reader-lead"></p>
+  </div>
+  <div class="heard" id="heard-list">
+    <div class="group" data-for="overlay_market share_market">
+      <span class="for">Pour l'HDV</span><span class="state"></span>
+      <ul><li>les annonces d'un objet que tu ouvres : prix et jets</li><li>son cours des ventes, la liste d'une catégorie</li><li>les prix moyens du jour</li><li>tes annonces et tes objets, pour comparer les tiens</li></ul>
+    </div>
+    <div class="group" data-for="overlay_forge share_forge">
+      <span class="for">Pour la forgemagie</span><span class="state"></span>
+      <ul><li>l'objet posé à l'atelier</li><li>le résultat de chaque rune</li></ul>
+    </div>
+    <div class="group" id="heard-tools" hidden>
+      <span class="for">Pour tes outils</span><span class="state">écouté</span>
+      <ul id="heard-needs"></ul>
+    </div>
+    <div class="group">
+      <span class="for">Toujours</span><span class="state">écouté</span>
+      <ul><li>le serveur de jeu que tu choisis</li></ul>
+    </div>
+  </div>
+  <ul class="does">
+    <li class="yes">Passive : rien n'est envoyé au jeu, rien n'y est modifié.</li>
+    <li class="no">Jamais retenu : discussion, déplacements, combats, échanges, identifiants.</li>
+  </ul>
+  <p class="shown" id="asked">Windows demande ton accord une fois.</p>
+  <div class="item" data-switch="autostart" id="reader-start">
+    <div class="row"><div class="body"><div class="name">Lancer avec Windows</div></div><span class="switch"></span></div>
+  </div>
+  <div id="reader-act">
+    <button class="action" id="allow">Autoriser l'écoute</button>
+    <div class="after"><span id="once">Le code source est accessible sur <a class="source"></a></span><a id="later">Plus tard</a></div>
+  </div>
+</section>
+
+<section class="view tools" id="tools" hidden>
+  <div class="top"><button class="back" id="tools-back" title="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Mes outils sur le site</h1></div>
+  <p class="lead">Des outils pour toi seul, sur ton compte. Chacun a besoin que DCP écoute un peu plus de ton jeu. Tu actives outil par outil, et tu vois ce que chacun ajoute.</p>
+  <div id="tool-list"></div>
+  <ul class="does same">
+    <li class="yes">Même écoute passive : rien n'est envoyé au jeu, rien n'y est modifié.</li>
+    <li class="yes">Pour toi seul : rien n'en va dans les prix partagés, et ça ne rapporte pas de points.</li>
+    <li class="no">Éteint, rien de tout ça n'est retenu.</li>
+  </ul>
+  <p class="soon">Ces outils arrivent sur le site. Ce que tu actives est écouté dès maintenant et gardé sur ton PC ; ça part vers ton compte quand le site sait le recevoir, et tu le vois alors dans « Voir tout ce qui est parti », marqué « pour toi ».</p>
+</section>
+
+<section class="view sent" id="sent" hidden>
+  <div class="top"><button class="back" id="back" title="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Ce qui est parti de ton PC</h1></div>
+  <ul class="lines" id="lines" hidden></ul>
+  <div class="none" id="none"><svg class="sign"><use href="#sign"/></svg><span>Rien n'est encore parti. Ouvre un objet à l'HDV pour voir la première ligne.</span></div>
+  <div class="foot">
+    <div class="links"><a id="file">Ouvrir le fichier complet</a></div>
+    <div class="about">Le code qui écrit ce journal : <code>crates/app/src/journal.rs</code></div>
+  </div>
+</section>
+
+<script>
+  const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
+  const current = window.__TAURI__.window.getCurrentWindow();
+  const byId = (id) => document.getElementById(id);
+  const replay = (node, name) => { node.classList.remove(name); void node.getBoundingClientRect(); node.classList.add(name); };
+
+  // Where the source code is published: the application knows, and opens it.
+  invoke("source", { open: false }).then((address) => {
+    for (const link of document.querySelectorAll("a.source")) {
+      link.textContent = address.replace("https://", "");
+      link.onclick = () => invoke("source", { open: true });
+    }
+  });
+
+  // One view at a time.
+  let view = "home";
+  function go(name) {
+    view = name;
+    for (const part of document.querySelectorAll(".view")) part.hidden = part.id !== name;
+  }
+
+  // The personal tools of the site: what each makes the software listen to on top of the
+  // rest, today, and what it will need that is not listened to yet.
+  const TOOLS = [
+    { name: "follow_trade", title: "Achat-revente", what: "Ce que tu achètes, ce que tu revends, ta marge sur chaque objet.",
+      needs: ["tes achats à l'HDV", "tes mises en vente, et tes ventes encaissées pendant que tu joues", "le montant de tes ventes faites en ton absence", "ta banque quand tu l'ouvres, et ton inventaire, pour savoir ce qu'il te reste"],
+      later: ["quel objet s'est vendu en ton absence : le jeu ne donne que le montant", "ton historique des ventes"] },
+    { name: "follow_forge", title: "Suivi de forgemagie", what: "Ce que chaque objet t'a coûté en runes, et ce qu'il t'a rapporté.",
+      needs: ["chaque rune que tu passes et son résultat", "tes achats à l'HDV, dont tes runes", "tes ventes encaissées pendant que tu joues", "le montant de tes ventes faites en ton absence"],
+      later: ["lequel de tes exemplaires a été vendu : le jeu ne dit que l'objet"] },
+    { name: "follow_profit", title: "Bénéfices", what: "Tes kamas jour après jour, et d'où ils viennent.",
+      needs: ["ton total de kamas, à la connexion et quand tu ouvres l'HDV ou ta banque", "tes achats à l'HDV", "tes mises en vente, et tes ventes encaissées pendant que tu joues", "le montant de tes ventes faites en ton absence"],
+      later: [] },
+    { name: "follow_log", title: "Le fil", what: "Le journal de tes opérations, dépenses et recettes, sans que tu aies à le remplir.",
+      needs: [], later: [], note: "Rien de plus. Il range ce que tes autres outils ont déjà noté." },
+  ];
+  const listed = (lines, more) => `<ul class="needs${more}">${lines.map((line) => `<li>${line}</li>`).join("")}</ul>`;
+  byId("tool-list").innerHTML = TOOLS.map((tool) => `<div class="item" data-switch="${tool.name}">
+    <div class="row"><div class="body"><div class="name">${tool.title} <span class="chip">bientôt</span></div><div class="what">${tool.what}</div></div><button class="more" title="Ce que ça écoute en plus">?</button><span class="switch"></span></div>
+    <div class="why">${tool.note ? `<p>${tool.note}</p>` : `<div class="label">Écouté en plus, pour cet outil</div>${listed(tool.needs, "")}`}${tool.later.length ? `<div class="label">Pas encore écouté</div>${listed(tool.later, " later")}` : ""}</div>
+  </div>`).join("");
+
+  function show(switches) {
+    // What the tools switched on add to what is listened to, each need named once.
+    const chosen = TOOLS.filter((tool) => switches[tool.name]), needs = [...new Set(chosen.flatMap((tool) => tool.needs))];
+    byId("tools-count").textContent = chosen.length ? `${chosen.length} activé${chosen.length > 1 ? "s" : ""}` : "Aucun activé";
+    byId("tools-count").classList.toggle("some", chosen.length > 0);
+    byId("heard-tools").hidden = !needs.length;
+    byId("heard-needs").innerHTML = needs.map((need) => `<li>${need}</li>`).join("");
+    for (const item of document.querySelectorAll("[data-switch]")) item.querySelector(".switch").classList.toggle("on", !!switches[item.dataset.switch]);
+    byId("version").textContent = "v" + switches.version;
+    // What is listened to follows what is switched on.
+    for (const group of document.querySelectorAll(".heard .group[data-for]")) {
+      const on = group.dataset.for.split(" ").some((name) => switches[name]);
+      group.classList.toggle("off", !on);
+      group.querySelector(".state").textContent = on ? "écouté" : "éteint : ignoré";
+    }
+  }
+  for (const item of document.querySelectorAll("[data-switch]")) {
+    const toggle = item.querySelector(".switch"), more = item.querySelector(".more");
+    toggle.onclick = async () => show(await invoke("switch", { name: item.dataset.switch, on: !toggle.classList.contains("on") }));
+    if (more) more.onclick = () => item.classList.toggle("open");
+  }
+  invoke("switches").then(show);
+
+  // The mark in the header reacts when points come in: once, however the news arrives.
+  let bumped = 0;
+  function bump() {
+    if (Date.now() - bumped < 2000) return;
+    bumped = Date.now();
+    replay(byId("mark"), "gained");
+  }
+
+  // The reader is explained before anything is installed. Put off, the explanation only comes
+  // back when asked for.
+  let lastShared = null, later = false, signedIn = false, reading = null, looking = false;
+  const LEAD = "DCP fait une écoute passive du réseau de ton PC. Il n'y retient que quelques messages précis de Dofus, ceux de cette liste. Le reste est ignoré.";
+  function showReading(now) {
+    if (!now.known) return;
+    reading = now;
+    const said = now.outdated ? "Écoute à mettre à jour" : !now.connected ? "Écoute pas encore autorisée"
+      : now.playing ? "Connecté au jeu" : "En attente du jeu";
+    const changed = byId("state").textContent !== said;
+    byId("dot").className = "dot " + (now.connected ? (now.playing ? "on" : "") : "off");
+    byId("state").textContent = said;
+    // A change of state is told once: the dot pops, the words settle.
+    if (changed) { byId("state").classList.add("title"); replay(byId("dot"), "pop"); replay(byId("state"), "said"); }
+    byId("detail").textContent = now.outdated ? "Windows te redemande ton accord." : !now.connected ? "Sans elle, le logiciel ne voit pas les prix de ton jeu."
+      : now.playing ? (now.servers.length ? "" : "Serveur pas reconnu : rien ne part.") : "Lance Dofus, le logiciel le verra.";
+    // Several games can be open at once, on one server or more.
+    byId("server").hidden = !now.servers.length || !now.connected;
+    byId("server").textContent = now.servers.length > 2 ? now.servers.length + " serveurs" : now.servers.join(" · ");
+    byId("install").hidden = now.connected;
+    byId("install").textContent = byId("allow").textContent = now.outdated ? "Mettre à jour l'écoute" : "Autoriser l'écoute";
+    byId("reader-title").textContent = now.connected ? "Ce qui est écouté" : now.outdated ? "Écoute à mettre à jour" : "Autoriser l'écoute passive";
+    byId("reader-lead").textContent = now.outdated ? "La partie de DCP qui écoute a changé de version : Windows te redemande ton accord. Ce qui est écouté ne change pas." : LEAD;
+    // Once allowed, the same screen only tells what is listened to.
+    byId("asked").hidden = byId("reader-start").hidden = byId("reader-act").hidden = now.connected;
+    byId("heard-back").hidden = !now.connected;
+    byId("reader").classList.toggle("told", now.connected);
+    byId("remove").hidden = !now.connected;
+    byId("earned").hidden = !now.connected || !signedIn; // no account: no points to show
+    if (!now.connected && !later && view === "home") go("reader");
+    if (now.connected && view === "reader" && !looking) go("home");
+    // Points just earned: the mark and the count react, once.
+    if (lastShared != null && now.shared > lastShared) { bump(); replay(byId("kept"), "up"); }
+    lastShared = now.shared;
+    byId("kept").textContent = now.shared.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+    showAccess();
+  }
+  // What the account can open on the site: the service's own count.
+  function showAccess() {
+    const known = signedIn && reading && reading.access != null;
+    byId("access").hidden = byId("always").hidden = !known;
+    if (known) byId("credit").textContent = reading.access.toLocaleString("fr-FR");
+  }
+  listen("reading", ({ payload }) => showReading(payload));
+  invoke("reading").then(showReading);
+
+  // The account: signed out, waiting for the player to confirm in the browser, or signed in.
+  function showAddress(address) {
+    byId("copy").hidden = !address;
+    byId("address").textContent = byId("address").title = address || "";
+    byId("copy-go").textContent = "Copier";
+  }
+  function showAccount(account) {
+    const state = account.code ? "waiting" : account.email ? "in" : "out";
+    signedIn = state === "in";
+    byId("account").hidden = false;
+    for (const part of byId("account").querySelectorAll("[data-state]")) part.hidden = part.dataset.state !== state;
+    byId("code").textContent = account.code || "";
+    showAddress(account.address);
+    byId("who").textContent = account.email || "";
+    if (reading) byId("earned").hidden = !reading.connected || !signedIn;
+    byId("problem").hidden = !account.error;
+    byId("problem").textContent = account.error || "";
+    byId("signin").disabled = false;
+    showAccess();
+  }
+  listen("account", ({ payload }) => showAccount(payload));
+  invoke("account").then(showAccount);
+  byId("signin").onclick = () => {
+    byId("signin").disabled = true;
+    invoke("sign_in").then(showAccount);
+  };
+  // The page is opened again by the application, which only ever opens the site's own. When
+  // the browser cannot be opened from here, the address is given to copy.
+  byId("reopen").onclick = () => invoke("reopen_page").then(showAddress);
+  byId("copy-go").onclick = async () => {
+    try { await navigator.clipboard.writeText(byId("address").textContent); byId("copy-go").textContent = "Copié"; }
+    catch { getSelection().selectAllChildren(byId("address")); }
+  };
+  byId("cancel").onclick = () => invoke("cancel_sign_in").then(showAccount);
+  byId("signout").onclick = () => invoke("sign_out").then(showAccount);
+
+  // A newer version: told when the application has found one, installed when the player asks.
+  // Nothing restarts by itself.
+  const UPDATE_NOTE = "Le logiciel se ferme puis se relance, à jour. Ton jeu n'est pas touché.";
+  function showUpdate(version) {
+    byId("update").hidden = !version;
+    byId("update-version").textContent = version || "";
+    byId("update-note").textContent = UPDATE_NOTE;
+    byId("update-go").disabled = false;
+    byId("update-go").textContent = "Installer la mise à jour";
+  }
+  listen("update", ({ payload }) => showUpdate(payload));
+  invoke("update").then(showUpdate);
+  byId("update-go").onclick = async () => {
+    byId("update-go").disabled = true;
+    byId("update-go").textContent = "Téléchargement…";
+    // On success the application leaves before this comes back.
+    if (!await invoke("install_update")) {
+      byId("update-go").disabled = false;
+      byId("update-go").textContent = "Réessayer";
+      byId("update-note").textContent = "La mise à jour n'a pas pu se télécharger. Réessaie dans un moment.";
+    }
+  };
+
+  // What has left the machine, newest first, as it leaves.
+  const KEPT = 200, lines = byId("lines");
+  const hour = new Intl.DateTimeFormat("fr-FR", { hour: "2-digit", minute: "2-digit" }), day = new Intl.DateTimeFormat("fr-FR", { day: "2-digit", month: "2-digit" });
+  function line(sent, fresh) {
+    const row = document.createElement("li"), at = new Date(sent.at * 1000), time = document.createElement("time");
+    const [about, kind, server] = ["span", "span", "i"].map((tag) => document.createElement(tag));
+    row.className = (sent.question || sent.personal ? "asked" : "") + (fresh ? " fresh" : "");
+    time.textContent = hour.format(at);
+    if (at.toDateString() !== new Date().toDateString()) time.append(Object.assign(document.createElement("small"), { textContent: day.format(at) }));
+    about.className = "about"; about.textContent = about.title = sent.about;
+    kind.className = "kind"; kind.textContent = sent.label; server.textContent = " · " + sent.server; kind.append(server);
+    row.append(time, about);
+    // On the right: what the line earned, or that it is a question and not something shared.
+    const side = document.createElement("span");
+    side.className = sent.question || sent.personal ? "tag" : "pts";
+    side.textContent = sent.question ? "question" : sent.personal ? "pour toi" : sent.points ? "+" + sent.points.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "";
+    row.append(side);
+    row.append(kind);
+    return row;
+  }
+  function showLines() { lines.hidden = !lines.children.length; byId("none").hidden = !lines.hidden; }
+  invoke("journal").then((sent) => { lines.replaceChildren(...sent.map((one) => line(one, false))); showLines(); });
+  listen("journal", ({ payload }) => {
+    for (const sent of payload) lines.prepend(line(sent, true));
+    while (lines.children.length > KEPT) lines.lastElementChild.remove();
+    showLines();
+    if (payload.some((sent) => sent.points)) bump();
+  });
+
+  byId("install").onclick = () => { looking = false; go("reader"); };
+  byId("heard").onclick = () => { looking = true; go("reader"); };
+  byId("heard-back").onclick = () => { looking = false; go("home"); };
+  byId("allow").onclick = () => {
+    // Windows asks now, and only now. The button rests a moment: one request at a time.
+    byId("allow").disabled = true;
+    setTimeout(() => { byId("allow").disabled = false; }, 4000);
+    invoke("introduced").then(show);
+    invoke("capture_service", { install: true });
+  };
+  byId("later").onclick = () => { later = true; invoke("introduced").then(show); go("home"); };
+  byId("remove").onclick = () => { later = true; invoke("capture_service", { install: false }); };
+  byId("journal").onclick = () => { go("sent"); lines.scrollTop = 0; };
+  byId("back").onclick = () => go("home");
+  byId("tools-open").onclick = () => go("tools");
+  byId("tools-back").onclick = () => go("home");
+  byId("overlay-title").querySelector(".more").onclick = () => byId("overlay-title").classList.toggle("open");
+  byId("file").onclick = () => invoke("open_journal");
+  byId("minimize").onclick = () => current.minimize();
+  byId("close").onclick = () => current.hide();
+</script>
+</body>
+</html>

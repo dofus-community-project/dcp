@@ -1,0 +1,15 @@
+[package]
+name = "reader"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-only"
+repository = "https://github.com/dofus-community-project/dcp"
+description = "Read-only capture of the game's network traffic"
+
+[dependencies]
+socket2 = { version = "0.5", features = ["all"] }
+windows = { version = "0.58", features = [
+    "Win32_Foundation",
+    "Win32_Networking_WinSock",
+    "Win32_System_IO",
+] }

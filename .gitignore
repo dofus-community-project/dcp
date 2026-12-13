@@ -1,0 +1,43 @@
+# What is built
+target/
+dist/
+
+# Trials kept on the side, never part of the product
+essais/
+
+# What the application writes while it runs, should a copy ever land here: settings hold the
+# account's access, journals and recordings hold what was read from a game
+*.log
+settings.json
+outbox.jsonl
+held.jsonl
+tally.json
+hosts.json
+forge.jsonl*
+workshop.jsonl
+personal.jsonl
+source.salt
+*.salt
+icons-learnt.json
+trace.on
+trace*.jsonl
+trafic*.jsonl
+*.pcap
+*.pcapng
+
+# Screen captures used to tune the recognition of the game's windows (LOCATOR_CAPTURES)
+captures/
+
+# Secrets and local tooling
+.env
+.env.*
+*.pfx
+*.p12
+*.pem
+*.key
+.vscode/
+.idea/
+
+# The key that signs the updates lives outside the repository; should a copy land here
+*.key.pub
+dcp-release-keys/

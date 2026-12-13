@@ -1,0 +1,62 @@
+# Builds the installer from a version tag and attaches it to a GitHub release.
+#
+#   git tag v0.1.0 && git push origin v0.1.0
+#
+# Two repository secrets sign the installer for automatic updates:
+#   TAURI_SIGNING_PRIVATE_KEY            the private key of the updates
+#   TAURI_SIGNING_PRIVATE_KEY_PASSWORD   its password; not created when the key has none
+# Without them (a fork, for instance) everything is built the same, minus the update files.
+# The release itself is created with the token GitHub gives every run.
+name: release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Rust toolchain
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+
+      - name: The tag is the version being built
+        shell: pwsh
+        run: |
+          $version = (Get-Content crates/app/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ("v$version" -ne "${{ github.ref_name }}") { throw "tag ${{ github.ref_name }} does not match version $version" }
+
+      - name: Tauri command line
+        run: cargo install tauri-cli --version "^2" --locked
+
+      # Application, capture service, installer, sums and update files, free of the paths of
+      # this machine.
+      - name: Build
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: ./scripts/build-release.ps1
+
+      # After the build: the application's build script wants the capture service to exist.
+      - name: Tests
+        run: cargo test --workspace --locked
+
+      # <signing> Nothing is signed for Windows yet. Once a certificate exists, the programs
+      # are signed inside scripts/build-release.ps1, where the same mark stands.
+
+      # dist holds the installer, SHA256SUMS.txt and, when the key was there, the installer's
+      # signature and latest.json: installed copies read
+      # releases/latest/download/latest.json to learn of a newer version.
+      - name: Release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "${{ github.ref_name }}" (Get-ChildItem dist -File).FullName --title "${{ github.ref_name }}" --generate-notes

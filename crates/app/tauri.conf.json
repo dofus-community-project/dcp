@@ -1,0 +1,91 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "Dofus Community Project",
+  "version": "0.1.0",
+  "identifier": "com.dofus-community-project.dcp",
+  "build": {
+    "frontendDist": "ui"
+  },
+  "app": {
+    "withGlobalTauri": true,
+    "windows": [
+      {
+        "label": "main",
+        "title": "Dofus Community Project",
+        "url": "main.html",
+        "width": 400,
+        "height": 700,
+        "resizable": false,
+        "maximizable": false,
+        "center": true,
+        "decorations": false,
+        "shadow": true,
+        "visible": false
+      },
+      {
+        "label": "overlay",
+        "title": "overlay",
+        "url": "overlay.html",
+        "transparent": true,
+        "decorations": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "shadow": false,
+        "resizable": false,
+        "focus": false,
+        "visible": false,
+        "x": 0,
+        "y": 0,
+        "width": 800,
+        "height": 600
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "icons/icon.ico"
+    ],
+    "createUpdaterArtifacts": true,
+    "resources": {
+      "../../target/service/release/dcp-reader-service.exe": "service/dcp-reader-service.exe",
+      "../../LICENSE": "LICENSE.txt",
+      "../../THIRD-PARTY-NOTICES.md": "THIRD-PARTY-NOTICES.md"
+    },
+    "license": "GPL-3.0-only",
+    "homepage": "https://dofus-community-project.com",
+    "publisher": "Dofus Community Project",
+    "shortDescription": "Le logiciel partage les prix que tu vois à l'HDV, et en échange tu as ceux des autres joueurs.",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "languages": [
+          "French"
+        ],
+        "installerHooks": "installer/hooks.nsh"
+      },
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDExRjkxMEYxRUU3MkM2QTcKUldTbnhuTHU4UkQ1RWV4alE4c3NjUjlveElrTWRhN0MwcjJXQXEvanlFSUYyTlZEcHVoVlBsQmMK",
+      "endpoints": [
+        "https://github.com/dofus-community-project/dcp/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
+    }
+  },
+  "mainBinaryName": "DCP"
+}

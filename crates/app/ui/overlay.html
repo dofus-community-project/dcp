@@ -1,0 +1,416 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", sans-serif; color: #f1f1f7; }
+  .bar { position: absolute; display: none; flex-direction: column; box-sizing: border-box; white-space: nowrap;
+         background: rgba(40, 42, 74, .97); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .07) inset; }
+  .row { flex: 1; display: flex; align-items: center; gap: inherit; min-width: 0; }
+  .row + .row { border-top: 1.5px solid rgba(255, 255, 255, .07); }
+  .row > *, .row [data-field] > * { flex-shrink: 0; }
+  .label { color: #8687a8; text-transform: uppercase; letter-spacing: .06em; font-size: .82em; }
+  .label.said { text-transform: none; letter-spacing: 0; color: #f0a843; }
+  .value { font-weight: 600; }
+  .lime { color: #c9e23a; }
+  .points { display: inline-flex; align-items: center; gap: .3em; font-weight: 600; letter-spacing: 0; }
+  .sep { width: 1.5px; height: 1.3em; background: rgba(255, 255, 255, .1); }
+  .grow { flex: 1 1 auto; }
+  [hidden] { display: none !important; }
+  .sign { width: 1.25em; height: 1.25em; vertical-align: -.26em; flex: none; }
+  /* The sign of sharing is gold, as on the site and in the window; the count keeps the bar's lime. */
+  .points .sign { color: #ffc94d; }
+  /* Another item opened: its price settles in, once. No loop, nothing costly. */
+  .value.fresh { animation: value-in .2s ease-out; }
+  @keyframes value-in { from { opacity: 0; transform: translateY(.25em); } }
+  /* A word about what is pointed at, once the mouse has rested on it. */
+  .tip { position: absolute; display: none; box-sizing: border-box; white-space: nowrap; color: #b9bbd6; background: rgba(27, 28, 44, .97); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .09) inset; animation: tip-in .14s ease-out; }
+  @keyframes tip-in { from { opacity: 0; transform: translateY(3px); } }
+  @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  .mine { display: inline-flex; align-items: center; gap: .55em; align-self: stretch; margin: .45em 0; padding: 0 .9em; border-radius: .6em;
+          background: linear-gradient(135deg, rgba(201, 226, 58, .22), rgba(201, 226, 58, .08)); box-shadow: 0 0 0 1.5px rgba(201, 226, 58, .4) inset; }
+  .mine .label { color: #dfe9a3; }
+  .mine .value { font-size: 1.15em; color: #c9e23a; }
+  .mark-edge, .mark-gain { position: absolute; }
+  .mark-edge { background: #c9e23a; box-shadow: 0 0 14px 1px rgba(201, 226, 58, .6); transform-origin: center; animation: edge-in .22s cubic-bezier(.2, .8, .2, 1) both; }
+  .mark-gain { text-align: center; font-weight: 600; border-radius: 99px; color: #1b1c2c; background: #c9e23a; animation: gain-in .22s cubic-bezier(.2, .8, .2, 1) .05s both; }
+  .mark-ring { position: absolute; box-sizing: border-box; border: 1.5px solid #c9e23a; box-shadow: 0 0 10px rgba(201, 226, 58, .45); animation: ring-in .22s ease-out both; }
+  .mark-ring.earned { animation: edge-out .3s ease-out both; }
+  @keyframes ring-in { from { opacity: 0; } to { opacity: 1; } }
+  .mark-edge.earned { animation: edge-out .3s ease-out both; }
+  /* A price that was really missing earns more: same chip, in gold. */
+  .mark-gain.urgent { background: #ffc94d; }
+  .mark-gain.earned { animation: gain-out .4s cubic-bezier(.2, .7, .3, 1) both; }
+  @keyframes edge-out { to { opacity: 0; } }
+  @keyframes gain-out { 30% { opacity: 1; transform: translateY(-3px) scale(1.08); } to { opacity: 0; transform: translateY(-14px) scale(1); } }
+  @keyframes edge-in { from { opacity: 0; transform: scaleY(.35); } to { opacity: 1; transform: scaleY(1); } }
+  @keyframes gain-in { from { opacity: 0; transform: translateX(8px); } to { opacity: 1; transform: translateX(0); } }
+  .gain-chip { font-weight: 600; border-radius: 99px; color: #1b1c2c; background: #c9e23a; padding: .05em .6em; font-size: .82em; }
+  .gain-chip.won { animation: chip-won .45s cubic-bezier(.2, .7, .3, 1); }
+  @keyframes chip-won { 30% { transform: translateY(-3px) scale(1.12); box-shadow: 0 0 12px rgba(201, 226, 58, .7); } }
+  .beta { color: #f0a843; background: rgba(240, 168, 67, .14); border-radius: 99px; padding: .1em .7em; font-size: .82em; font-weight: 500; }
+  .chance { position: absolute; text-align: center; font-weight: 600; background: rgba(20, 21, 31, .88); }
+  .chance.good { color: #8fd14f; } .chance.fair { color: #f0a843; } .chance.poor { color: #ff6b5e; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position: absolute" aria-hidden="true">
+  <!-- The sign of sharing: what you give, what you get. Used wherever something earns points. -->
+  <symbol id="sign" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M8 19V5.5M3.5 10 8 5.5l4.5 4.5"/><path d="M16 5v13.5M11.5 14l4.5 4.5 4.5-4.5" opacity=".6"/>
+  </symbol>
+</svg>
+<div class="bar" data-kind="market">
+  <div class="row" data-row="main">
+    <span data-field="mine" style="display: contents"></span>
+    <span class="label">Le moins cher</span><span class="value lime" data-field="cheapest">—</span>
+    <span data-field="count" style="display: contents"><span class="sep"></span><span class="label">Annonces</span><span class="value" data-field="offers">—</span></span>
+    <span data-field="sales" style="display: contents"></span>
+    <span data-field="tiers" style="display: contents"></span>
+    <span class="grow"></span><span class="label" data-field="state"></span><span class="label lime points" data-field="points" data-tip="Tes points. Tu en gagnes quand un prix que tu vois sert aux autres." hidden></span>
+  </div>
+  <div class="row" data-row="selling" hidden></div>
+  <div class="row" data-row="more" hidden></div>
+</div>
+<div class="bar" data-kind="forge">
+  <div class="row">
+    <span class="label">Reliquat</span><span class="value lime" data-forge="remainder">—</span>
+    <span class="sep"></span><span class="label">% de réussite sous chaque rune</span>
+    <span class="grow"></span>
+    <span data-forge="earns" data-tip="Ton résultat est partagé pour corriger les %." style="display: contents"><span class="gain-chip" data-forge="gain">+0,2</span><span class="label">par rune</span></span>
+    <span class="label lime points" data-forge="points" data-tip="Tes points. Tu en gagnes quand un prix que tu vois sert aux autres." hidden></span><span class="beta">bêta</span>
+  </div>
+</div>
+<div id="chances"></div>
+<div id="marks"></div>
+<div class="tip" id="tip"></div>
+<script>
+  const { listen } = window.__TAURI__.event;
+  const market = document.querySelector('.bar[data-kind="market"]');
+  const forgeBar = document.querySelector('.bar[data-kind="forge"]');
+  const bars = { market, forge: forgeBar };
+  const SIGN = '<svg class="sign"><use href="#sign"/></svg>';
+  const field = (name) => market.querySelector(`[data-field="${name}"]`);
+  const main = market.querySelector('[data-row="main"]'), more = market.querySelector('[data-row="more"]');
+  // Reference bar: rows 52 px high, 17 px text, for a window drawn at its reference size.
+  const ROW = 52;
+  const placed = {};
+
+  // Whole kamas under a million, then millions and billions: "K" is the kama itself in game.
+  const kamas = (n) => n < 1e6 ? n.toLocaleString("fr-FR") + " K"
+    : (n < 1e9 ? (n / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " M" : (n / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " Md");
+
+  function group(label, value, leading) {
+    const [sep, name, text] = ["span", "span", "span"].map((tag) => document.createElement(tag));
+    sep.className = "sep"; name.className = "label"; name.textContent = label; text.className = "value"; text.textContent = value;
+    return leading ? [sep, name, text] : [name, text, sep];
+  }
+
+  function place(bar, at, rows) {
+    const ratio = window.devicePixelRatio || 1, px = (n) => n * at.scale / ratio + "px";
+    const height = ROW * rows * at.scale;
+    Object.assign(bar.style, {
+      display: "flex", left: at.x / ratio + "px", top: (at.y - height) / ratio + "px", width: at.width / ratio + "px",
+      height: height / ratio + "px", fontSize: px(17), gap: px(12), padding: `0 ${px(18)}`, borderRadius: `${px(12)} ${px(12)} 0 0`,
+    });
+  }
+
+  // Everything on one row when it fits. Otherwise nothing is dropped: the price tiers move to
+  // a second row and the bar grows upwards.
+  function fit() {
+    const at = placed.market;
+    if (!at) return;
+    const selling = market.querySelector('[data-row="selling"]'), tail = [main.querySelector(".grow") || selling.querySelector(".grow"), field("state"), field("points")];
+    selling.hidden = mode !== "selling";
+    main.hidden = mode === "selling";
+    if (mode === "selling") {
+      // The player's own listings: the count on the first row, and on a second one as many
+      // of the undercut ones as fit, the widest gap first.
+      selling.replaceChildren(...sellingParts(), ...tail);
+      more.hidden = !standing.beaten.length;
+      place(market, at, more.hidden ? 1 : 2);
+      for (let shown = Math.min(3, standing.beaten.length); shown >= 1; shown--) {
+        more.replaceChildren(...beatenParts(shown));
+        if (more.scrollWidth <= more.clientWidth) break;
+      }
+      return;
+    }
+    main.append(...tail);
+    const tiers = field("tiers"), sales = field("sales");
+    main.insertBefore(sales, main.querySelector(".grow"));
+    main.insertBefore(tiers, main.querySelector(".grow"));
+    more.hidden = true;
+    place(market, at, 1);
+    if (main.scrollWidth > main.clientWidth) {
+      more.hidden = false;
+      more.replaceChildren(tiers);
+      const first = tiers.firstElementChild;
+      if (first && first.className === "sep") first.hidden = true; // no separator at the start of a row
+      place(market, at, 2);
+      // Still too wide: what sells per day goes down as well.
+      if (main.scrollWidth > main.clientWidth) more.prepend(sales);
+    } else {
+      for (const part of tiers.children) part.hidden = false;
+    }
+  }
+
+  // The rows of the game's list whose item is waiting for a look: a bright edge on the left of
+  // the row and what opening it earns. The marks vanish the instant the list moves and come
+  // back, softly, once it rests: they never run after a scrolling list. Only a mark whose item the
+  // player has just opened leaves with a small lift: the point is theirs.
+  const drawn = new Map();
+  const keyOf = (mark) => `${mark.x} ${mark.y} ${mark.height} ${mark.gain_y} ${mark.gain} ${mark.urgent}`;
+  function showMarks(marks, earned) {
+    const layer = document.getElementById("marks"), ratio = window.devicePixelRatio || 1, px = (n) => n / ratio + "px";
+    const scale = placed.market ? placed.market.scale : 1;
+    const wanted = new Map((placed.market ? marks : []).map((mark) => [keyOf(mark), mark]));
+    const won = new Set(earned.map(keyOf));
+    for (const [key, parts] of drawn) {
+      if (wanted.has(key)) continue;
+      drawn.delete(key);
+      for (const part of parts) {
+        if (!won.has(key)) { part.remove(); continue; }
+        part.classList.add("earned");
+        setTimeout(() => part.remove(), 420);
+      }
+    }
+    for (const [key, mark] of wanted) {
+      if (drawn.has(key)) continue;
+      const edge = document.createElement("span");
+      edge.className = "mark-edge";
+      Object.assign(edge.style, { left: px(mark.x), top: px(mark.y), width: px(5 * scale), height: px(mark.height), borderRadius: `${px(5 * scale)} 0 0 ${px(5 * scale)}` });
+      const parts = [edge];
+      if (mark.gain_y != null) {
+        const gain = document.createElement("span");
+        gain.className = "mark-gain" + (mark.urgent ? " urgent" : ""); gain.textContent = "+" + ((mark.gain || 5) / 10).toLocaleString("fr-FR");
+        Object.assign(gain.style, { left: px(mark.x + mark.width - 56 * scale), top: px(mark.gain_y), width: px(44 * scale), fontSize: px(14 * scale), lineHeight: px(22 * scale) });
+        parts.push(gain);
+      }
+      layer.append(...parts);
+      drawn.set(key, parts);
+    }
+  }
+  let list = { moving: false, marks: [] };
+  // The price history button of the open item, when reading it is waiting: a thin ring and
+  // what it earns, beside it.
+  let historyParts = [], historyAt = "";
+  function showHistory(spot, earned, tenths) {
+    const at = spot ? `${spot.x} ${spot.y} ${spot.size} ${tenths}` : "";
+    if (at === historyAt) return;
+    for (const part of historyParts) {
+      if (!earned) { part.remove(); continue; }
+      part.classList.add("earned");
+      setTimeout(() => part.remove(), 420);
+    }
+    historyParts = []; historyAt = at;
+    if (!spot) return;
+    const ratio = window.devicePixelRatio || 1, px = (n) => n / ratio + "px", scale = spot.size / 38;
+    const ring = document.createElement("span");
+    ring.className = "mark-ring";
+    Object.assign(ring.style, { left: px(spot.x - 2 * scale), top: px(spot.y - 2 * scale), width: px(spot.size + 4 * scale), height: px(spot.size + 4 * scale), borderRadius: px(9 * scale) });
+    const gain = document.createElement("span");
+    gain.className = "mark-gain" + (tenths > 10 ? " urgent" : ""); gain.textContent = "+" + ((tenths || 10) / 10).toLocaleString("fr-FR");
+    Object.assign(gain.style, { left: px(spot.x + spot.size + 9 * scale), top: px(spot.y + (spot.size - 22 * scale) / 2), width: px(36 * scale), fontSize: px(14 * scale), lineHeight: px(22 * scale) });
+    historyParts = [ring, gain];
+    document.getElementById("marks").append(ring, gain);
+  }
+  listen("marks", ({ payload }) => { list = payload; showMarks(list.marks, list.earned || []); showHistory(list.history, !!list.history_earned, list.history_gain); });
+
+  // The workshop's rune cells, at reference size, relative to the window's top-left corner:
+  // first cell, distance between columns and between rows, size of a cell.
+  const CELL = { left: 1027, top: 242, across: 59, down: 59.5, size: 44 };
+  let bench = null;
+  function showBench() {
+    const at = placed.forge, layer = document.getElementById("chances");
+    layer.replaceChildren();
+    if (!at) return;
+    place(forgeBar, at, 1);
+    forgeBar.querySelector('[data-forge="remainder"]').textContent = bench ? bench.remainder.toLocaleString("fr-FR") : "—";
+    if (!bench) return;
+    const ratio = window.devicePixelRatio || 1, px = (n) => n / ratio + "px";
+    bench.rows.forEach((row, line) => row.cells.forEach((cell, column) => {
+      const label = document.createElement("span");
+      label.className = "chance " + (cell.passing >= 80 ? "good" : cell.passing >= 50 ? "fair" : "poor");
+      label.textContent = Math.round(cell.passing) + " %";
+      Object.assign(label.style, {
+        left: px(at.x + (CELL.left + CELL.across * column) * at.scale), top: px(at.y + (CELL.top + CELL.down * line + 31) * at.scale),
+        width: px(CELL.size * at.scale), fontSize: px(12.5 * at.scale), lineHeight: px(16 * at.scale),
+        borderRadius: `0 0 ${px(7 * at.scale)} ${px(7 * at.scale)}`,
+      });
+      layer.append(label);
+    }));
+  }
+  listen("forge", ({ payload }) => { bench = payload; showBench(); });
+  // What a rune earns, said once in the bar; it lifts for an instant each time one is played
+  // and its outcome shared. Hidden when the player does not share forge outcomes.
+  const earns = forgeBar.querySelector('[data-forge="earns"]'), gain = forgeBar.querySelector('[data-forge="gain"]');
+  const sharing = (on) => { for (const part of earns.children) part.hidden = !on; };
+  window.__TAURI__.core.invoke("switches").then((switches) => sharing(switches.share_forge), () => {});
+  listen("rune", ({ payload }) => {
+    sharing(payload);
+    if (!payload) return;
+    gain.classList.remove("won"); void gain.offsetWidth; gain.classList.add("won");
+  });
+  // An overlay the player switched off disappears at once, without waiting for the next look.
+  listen("switches", ({ payload }) => {
+    if (!payload.overlay_market) { delete placed.market; market.style.display = "none"; showMarks(list.marks, []); }
+    if (!payload.overlay_forge) { delete placed.forge; forgeBar.style.display = "none"; showBench(); }
+    sharing(payload.share_forge);
+  });
+
+  listen("layout", ({ payload }) => {
+    for (const kind of Object.keys(placed)) delete placed[kind];
+    for (const bar of Object.values(bars)) bar.style.display = "none";
+    for (const at of payload) if (bars[at.kind]) placed[at.kind] = at;
+    fit();
+    showBench();
+    showMarks(list.marks, []);
+  });
+
+  // The player's own listings, shown while the selling side is what the game last spoke of.
+  let mode = "item", standing = { count: 0, best: 0, unread: 0, beaten: [] };
+  const ago = (hours) => hours < 1 ? "à l'instant" : hours < 48 ? "il y a " + Math.round(hours) + " h" : "il y a " + Math.round(hours / 24) + " j";
+  function sellingParts() {
+    const parts = group("Tes annonces", standing.count.toLocaleString("fr-FR"));
+    parts.pop();
+    if (standing.best) { const best = group("Au meilleur prix", standing.best.toLocaleString("fr-FR"), true); best[2].classList.add("lime"); parts.push(...best); }
+    if (standing.beaten.length) {
+      const beaten = group("Moins cher ailleurs", standing.beaten.length.toLocaleString("fr-FR"), true);
+      beaten[2].style.color = "#f0a843";
+      parts.push(...beaten);
+    }
+    if (standing.unread) parts.push(...group("Prix jamais vus", standing.unread.toLocaleString("fr-FR"), true));
+    return parts;
+  }
+  // An undercut listing: the price of the cheapest item at least as good, then the player's.
+  function beatenParts(shown) {
+    const parts = standing.beaten.slice(0, shown).flatMap((listing) =>
+      group(listing.name, kamas(listing.rival) + " ailleurs · la tienne " + kamas(listing.price) + " · vu " + ago(listing.hours), true));
+    parts.shift(); // no separator at the start of a row
+    if (standing.beaten.length > shown) parts.push(...group("et", (standing.beaten.length - shown).toLocaleString("fr-FR") + " de plus", true));
+    return parts;
+  }
+  listen("selling", ({ payload }) => { standing = payload; mode = payload.count ? "selling" : "item"; fit(); });
+  let open = null, offers = [], valued = [], tiers = [];
+  // The cheapest offer of each quality of roll or better: real asking prices, read as "a good
+  // roll starts at". The plain roll is left out: it is the cheapest offer, already shown.
+  function showTiers() {
+    let floor = Infinity;
+    const from = tiers.map((tier) => tier.from).reverse().map((price) => (floor = Math.min(floor, price))).reverse();
+    const parts = tiers.flatMap((tier, at) => at === 0 ? [] : group(tier.label + " dès", kamas(from[at]), true));
+    field("tiers").replaceChildren(...parts);
+    fit();
+  }
+  // What the player has of the open item: their own listings of it and where they stand,
+  // then what the ones they hold are worth. It comes first and stands out.
+  const boxes = { listed: null, held: null };
+  function box(label, text, warm) {
+    const made = document.createElement("span"), [name, value] = [document.createElement("span"), document.createElement("span")];
+    made.className = "mine"; name.className = "label"; value.className = "value";
+    name.textContent = label; value.textContent = text;
+    if (warm) { value.style.color = "#f0a843"; made.style.boxShadow = "0 0 0 1.5px rgba(240, 168, 67, .45) inset"; made.style.background = "rgba(240, 168, 67, .12)"; }
+    made.append(name, value);
+    return made;
+  }
+  function showMine() {
+    const listed = (standing.listings || []).filter((listing) => listing.gid === open);
+    boxes.listed = null;
+    if (listed.length) {
+      const beaten = listed.filter((listing) => listing.rival != null);
+      const prices = listed.map((listing) => kamas(listing.price)).join(", ");
+      boxes.listed = beaten.length
+        ? box(listed.length === 1 ? "Ton annonce " + prices : `Tes annonces (${listed.length})`, "aussi bon dès " + kamas(Math.min(...beaten.map((listing) => listing.rival))) + " ailleurs", true)
+        : box(listed.length === 1 ? "Ton annonce " + prices : `Tes annonces (${listed.length})`, "rien d'aussi bon moins cher");
+    }
+    field("mine").replaceChildren(...[boxes.listed, boxes.held].filter(Boolean));
+    fit();
+  }
+  listen("market", ({ payload }) => {
+    if (open !== payload.item) {
+      valued = []; tiers = []; boxes.held = null; field("sales").replaceChildren();
+      const shown = field("cheapest"); shown.classList.remove("fresh"); void shown.offsetWidth; shown.classList.add("fresh");
+    }
+    open = payload.item;
+    mode = "item";
+    offers = payload.offers;
+    showMine();
+    // Nothing by the unit: the smallest lot on sale is said with its size.
+    field("cheapest").textContent = payload.cheapest != null ? kamas(payload.cheapest) : payload.lot ? kamas(payload.lot[1]) + " les " + payload.lot[0].toLocaleString("fr-FR") : "rien en vente";
+    // What stacks comes as one line of best prices by lot size: no count of listings to show.
+    for (const part of field("count").children) part.hidden = payload.summary;
+    field("offers").textContent = offers.length.toLocaleString("fr-FR");
+    showTiers();
+  });
+  listen("worth", ({ payload }) => {
+    if (payload.item !== open) return;
+    field("sales").replaceChildren(...(payload.per_day == null ? []
+      : group("Vendus", payload.per_day.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " / jour", true)));
+    tiers = payload.tiers;
+    valued = payload.valued;
+    showTiers();
+  });
+  // The player's own items of the kind being looked at: what they are worth.
+  listen("mine", ({ payload }) => {
+    if (payload.item !== open || !payload.values.length) return;
+    const low = Math.min(...payload.values), high = Math.max(...payload.values);
+    boxes.held = box(payload.values.length === 1 ? "Le tien vaut" : `Les tiens (${payload.values.length})`, "≈ " + kamas(low) + (low === high ? "" : " à " + kamas(high)));
+    showMine();
+  });
+  const told = (payload) => {
+    if (!payload.known) return;
+    field("state").classList.toggle("said", !payload.connected); // a sentence, not a heading
+    field("state").textContent = !payload.connected ? "L'écoute ne répond pas. Ouvre DCP." : payload.server || "serveur inconnu";
+    const points = field("points");
+    points.hidden = !payload.connected || !payload.signed; // no account: no points to show
+    if (!payload.signed) sharing(false); // nor anything to earn
+    points.innerHTML = SIGN + " " + payload.shared.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+    const forged = forgeBar.querySelector('[data-forge="points"]');
+    forged.hidden = !payload.connected || !payload.signed;
+    forged.innerHTML = points.innerHTML;
+    fit();
+  };
+  listen("reading", ({ payload }) => told(payload));
+  // Another game has come to the front: nothing of what was shown is about it. Everything is
+  // dropped at once and comes back as its own server speaks.
+  listen("front", () => location.reload());
+  window.__TAURI__.core.invoke("reading").then(told, () => {});
+
+  // The overlay lets the mouse through to the game, so the application says where the mouse is
+  // while it is over a bar. A word about the part it rests on shows above the bar after a
+  // moment, and goes as soon as the mouse moves off.
+  const tip = document.getElementById("tip");
+  let tipFor = null, tipTimer = 0;
+  function boxOf(part) {
+    // A part laid out through its children has no box of its own.
+    const boxes = (part.style.display === "contents" ? [...part.children] : [part]).map((one) => one.getBoundingClientRect()).filter((box) => box.width);
+    if (!boxes.length) return null;
+    const left = Math.min(...boxes.map((box) => box.left)), right = Math.max(...boxes.map((box) => box.right));
+    return { left, right, top: Math.min(...boxes.map((box) => box.top)), bottom: Math.max(...boxes.map((box) => box.bottom)) };
+  }
+  function showTip(part) {
+    const box = boxOf(part), bar = part.closest(".bar"), at = placed[bar.dataset.kind];
+    if (!box || !at) return;
+    const ratio = window.devicePixelRatio || 1, px = (n) => n * at.scale / ratio + "px", edge = bar.getBoundingClientRect();
+    tip.textContent = part.dataset.tip;
+    Object.assign(tip.style, { display: "block", fontSize: px(14), padding: `${px(5)} ${px(12)}`, borderRadius: px(9) });
+    const width = tip.offsetWidth, height = tip.offsetHeight, gap = 6 * at.scale / ratio;
+    // Above the bar when there is room, else below its row; never past the edge of the game.
+    const left = Math.max(4, Math.min((box.left + box.right - width) / 2, window.innerWidth - width - 4));
+    tip.style.left = left + "px";
+    tip.style.top = (edge.top - height - gap >= 0 ? edge.top - height - gap : edge.bottom + gap) + "px";
+  }
+  listen("hover", ({ payload }) => {
+    const ratio = window.devicePixelRatio || 1, x = payload ? payload[0] / ratio : -1, y = payload ? payload[1] / ratio : -1;
+    const over = [...document.querySelectorAll("[data-tip]")].find((part) => {
+      const box = !part.hidden && part.closest(".bar").style.display !== "none" && boxOf(part);
+      return box && x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
+    }) || null;
+    if (over === tipFor) return;
+    tipFor = over;
+    clearTimeout(tipTimer);
+    tip.style.display = "none";
+    if (over) tipTimer = setTimeout(() => showTip(over), 450);
+  });
+</script>
+</body>
+</html>

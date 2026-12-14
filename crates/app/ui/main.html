@@ -68,6 +68,19 @@
   .update button { grid-row: 2; grid-column: 2; font: inherit; font-size: 12px; font-weight: 700; color: #3d2a00; background: var(--gold); border: 0; border-radius: 9px; padding: 7px 13px; cursor: pointer; transition: transform .12s var(--out), filter .12s; }
   .update button:hover { filter: brightness(1.08); } .update button:active { transform: scale(.96); }
   .update button:disabled { opacity: .6; cursor: default; filter: none; transform: none; }
+  /* The opening screen: the application looks for a newer version before anything else. */
+  .opening { position: fixed; inset: 42px 0 0 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px 28px 60px; text-align: center; background: radial-gradient(420px 260px at 50% 30%, rgba(140, 110, 255, .22), transparent 70%), #151230; transition: opacity .35s var(--out), visibility .35s; }
+  .opening.done { opacity: 0; visibility: hidden; pointer-events: none; }
+  .opening svg { width: 74px; height: 74px; filter: drop-shadow(0 10px 22px rgba(240, 165, 31, .35)); animation: opening-float 1.8s ease-in-out infinite; }
+  .opening .said { font-size: 14px; font-weight: 600; color: var(--text); min-height: 1.5em; }
+  .opening .said b { color: var(--gold); font-weight: 700; }
+  .opening .note { font-size: 11.5px; color: var(--mute); min-height: 1.4em; }
+  .opening .bar { width: 168px; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .09); overflow: hidden; }
+  .opening .bar i { display: block; height: 100%; width: 38%; border-radius: 99px; background: linear-gradient(90deg, #f0a51f, #ffe9a3); animation: opening-slide 1.1s var(--out) infinite; }
+  .opening .bar.known i { animation: none; transition: width .25s var(--out); }
+  .opening.ok .bar i { animation: none; width: 100%; background: var(--mint); }
+  @keyframes opening-float { 50% { transform: translateY(-5px); } }
+  @keyframes opening-slide { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
   /* A version the site no longer takes: nothing else is shown until it is left. */
   .must { position: fixed; inset: 42px 0 0 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px; text-align: center; background: #151230; animation: said .3s var(--out); }
   .must h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
@@ -350,10 +363,10 @@
     <div class="row"><div class="body"><div class="name">Lancer avec Windows</div><div class="what">Il attend près de l'horloge. Tant que Dofus est fermé, il ne retient rien.</div></div><span class="switch"></span></div>
   </div>
   <div class="item" data-switch="auto_update">
-    <div class="row"><div class="body"><div class="name">Mises à jour automatiques</div><div class="what">Installées toutes seules, jamais pendant que tu joues.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
+    <div class="row"><div class="body"><div class="name">Mises à jour automatiques</div><div class="what">Installées au lancement, jamais au milieu d'une session.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
     <div class="why">
-      <p>Quand une nouvelle version sort et que Dofus n'est pas lancé, le logiciel la télécharge, se ferme et se relance à jour. Ça prend moins d'une minute.</p>
-      <p>Si tu joues, rien ne redémarre : un bandeau en haut de cette fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.</p>
+      <p>À chaque lancement, le logiciel regarde s'il existe une nouvelle version. S'il y en a une, il la télécharge, se ferme et se relance à jour, avant de faire quoi que ce soit. Ça prend moins d'une minute.</p>
+      <p>Ensuite il regarde toutes les heures. Si Dofus est fermé, il se met à jour de la même façon. Si tu joues, rien ne redémarre : un bandeau en haut de cette fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.</p>
       <p>Éteint : le bandeau te prévient, et c'est toi qui cliques. Une mise à jour obligatoire reste obligatoire.</p>
     </div>
   </div>
@@ -363,6 +376,12 @@
     <div class="about"><span id="version"></span> · Projet de joueurs, sans lien avec Ankama.<br>Le code source est accessible sur <a class="source"></a></div>
   </div>
 </main>
+<div class="opening done" id="opening">
+  <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="opening-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc94d"/><stop offset="1" stop-color="#f0a51f"/></linearGradient></defs><path d="M50 7C71 7 87 43 87 62c0 20-15 32-37 32S13 82 13 62C13 43 29 7 50 7Z" fill="url(#opening-gold)"/><g fill="none" stroke="#151230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M38 74V34M29 43l9-9 9 9"/><path d="M62 54v26M54 72l8 8 8-8"/></g></svg>
+  <div class="said" id="opening-said">Recherche de mise à jour…</div>
+  <div class="bar" id="opening-bar"><i></i></div>
+  <div class="note" id="opening-note"></div>
+</div>
 <div class="must" id="must" hidden>
   <h1>Mise à jour obligatoire</h1>
   <p>Le site n'accepte plus cette version : ce que tu partages n'est plus pris et ne rapporte plus de points. La mise à jour prend moins d'une minute.</p>
@@ -588,14 +607,36 @@
   byId("cancel").onclick = () => invoke("cancel_sign_in").then(showAccount);
   byId("signout").onclick = () => invoke("sign_out").then(showAccount);
 
-  // A newer version: said in plain sight, installed by itself when nothing is being played
-  // (see the switch), or when the player asks. A version the site no longer takes hides
-  // everything else until it is left.
+  // A newer version. At the start the application looks before anything else, behind an
+  // opening screen: "à jour" and the window appears, or the new version is downloaded and
+  // the application starts again. Later on it is said in plain sight at the top, installed by
+  // itself when nothing is being played (see the switch), or when the player asks. A version
+  // the site no longer takes hides everything else until it is left.
   const UPDATE_NOTE = "Le logiciel se ferme puis se relance, à jour. Ton jeu n'est pas touché.";
+  const opening = byId("opening"), opened = Date.now();
+  let leaving = 0;
+  // The opening screen stays a short moment at least, so that it does not flash by.
+  function leave(ok) {
+    if (opening.classList.contains("done") || leaving) return;
+    if (ok) { opening.classList.add("ok"); byId("opening-said").textContent = "À jour"; }
+    leaving = setTimeout(() => opening.classList.add("done"), Math.max(ok ? 450 : 0, 900 - (Date.now() - opened)));
+  }
   function showUpdate(newer) {
     newer = newer || {};
-    byId("update").hidden = !newer.version || !!newer.required;
-    byId("update-said").firstChild.textContent = "Nouvelle version ";
+    if (newer.checking) {
+      opening.classList.remove("done", "ok");
+      // Should the look never come back (no network), the window does not wait for it.
+      setTimeout(() => leave(false), 8000);
+    } else if (newer.installing) {
+      clearTimeout(leaving); leaving = 0;
+      opening.classList.remove("done", "ok");
+      byId("opening-said").innerHTML = "Mise à jour vers la version <b></b>";
+      byId("opening-said").querySelector("b").textContent = newer.version;
+      byId("opening-note").textContent = "Le logiciel se relance tout seul dans un instant.";
+    } else {
+      leave(!newer.version && !newer.required);
+    }
+    byId("update").hidden = !newer.version || !!newer.required || !!newer.installing;
     byId("update-version").textContent = newer.version || "";
     byId("update-note").textContent = UPDATE_NOTE;
     byId("update-go").disabled = false;
@@ -604,13 +645,9 @@
   }
   listen("update", ({ payload }) => showUpdate(payload));
   invoke("update").then(showUpdate);
-  // The application installs it by itself: said while it downloads, before it closes.
-  listen("updating", ({ payload }) => {
-    byId("update").hidden = false;
-    byId("update-said").firstChild.textContent = "Mise à jour en cours : version ";
-    byId("update-version").textContent = payload;
-    byId("update-go").disabled = true;
-    byId("update-go").textContent = "Téléchargement…";
+  listen("update-progress", ({ payload }) => {
+    byId("opening-bar").classList.add("known");
+    byId("opening-bar").firstElementChild.style.width = payload + "%";
   });
   async function install(button, note) {
     button.disabled = true;

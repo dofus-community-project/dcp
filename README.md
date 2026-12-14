@@ -80,7 +80,7 @@ Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Voir tout ce q
 - Retenir ta discussion, tes déplacements, tes combats, tes échanges, tes identifiants, le nom des autres joueurs.
 - Envoyer le nom de ton personnage ou de ton compte.
 - Envoyer ou garder des images de ton écran.
-- Installer une mise à jour pendant que tu joues.
+- Se relancer pour une mise à jour au milieu de ta session de jeu.
 
 ## Où c'est dans le code
 
@@ -100,10 +100,10 @@ Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Voir tout ce q
 
 ## Les mises à jour
 
-Le logiciel regarde à son lancement, puis toutes les heures, s'il existe une version plus récente sur la page des versions de ce dépôt. Il demande aussi au site quelle est la plus ancienne version qu'il accepte encore.
+Le logiciel regarde dès son lancement, puis toutes les heures, s'il existe une version plus récente sur la page des versions de ce dépôt. Il demande aussi au site quelle est la plus ancienne version qu'il accepte encore.
 
-- Une nouvelle version s'installe toute seule quand Dofus n'est pas lancé : le logiciel se ferme, l'installeur tourne sans rien demander, le logiciel se relance. Un interrupteur, « Mises à jour automatiques », l'éteint.
-- Pendant que tu joues, rien ne redémarre : un bandeau en haut de la fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.
+- Au lancement, une nouvelle version s'installe avant toute autre chose : le logiciel se ferme, l'installeur tourne sans rien demander, le logiciel se relance. Il vient de s'ouvrir, rien n'est interrompu. Un interrupteur, « Mises à jour automatiques », l'éteint.
+- Ensuite, elle s'installe de la même façon seulement si Dofus est fermé. Pendant que tu joues, rien ne redémarre : un bandeau en haut de la fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.
 - Une version que le site n'accepte plus doit être quittée : la fenêtre n'affiche plus que la mise à jour à faire, et le site refuse ce que cette version partage.
 
 L'installeur téléchargé n'est accepté que s'il porte la signature du projet (`crates/app/src/update.rs`).

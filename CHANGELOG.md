@@ -3,6 +3,14 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.2.1
+
+- La mise à jour se vérifie dès le lancement : s'il existe une nouvelle version, le logiciel
+  l'installe et se relance avant de faire quoi que ce soit. Ensuite il regarde toutes les
+  heures, et ne se met à jour tout seul que si Dofus est fermé.
+- Un écran d'ouverture le dit : « Recherche de mise à jour… », puis « À jour », ou le
+  téléchargement de la nouvelle version avec sa progression.
+
 ## 0.2.0
 
 - La collecte de fond : pendant que tu joues, le logiciel note tes minutes de jeu et, pour chaque

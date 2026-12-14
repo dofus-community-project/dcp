@@ -1,13 +1,15 @@
 //! Newer versions of the application.
 //!
-//! The application looks, at its start and then every hour, at the releases published with
-//! its source code, and asks the site which version is the oldest it still takes.
+//! The application looks as soon as it starts, and then every hour, at the releases published
+//! with its source code, and asks the site which version is the oldest it still takes.
 //!
-//! - A newer version is installed by itself when the player is not playing (the switch
-//!   "Mises à jour automatiques" is on unless they turned it off): the application closes, the
-//!   installer runs without a question, the application starts again. One try per version:
-//!   should it fail, the window says so and offers a button.
-//! - While the player plays, nothing restarts: the window says in plain sight that a version
+//! - At its start, a newer version is installed before anything else (the switch "Mises à
+//!   jour automatiques" is on unless the player turned it off): the application closes, the
+//!   installer runs without a question, the application starts again. It has only just been
+//!   opened: nothing the player was doing is cut short. One try per version: should it fail,
+//!   the window says so and offers a button.
+//! - Later on, a newer version is installed the same way only when no game has been heard.
+//!   While the player plays, nothing restarts: the window says in plain sight that a version
 //!   waits, and installs it when asked or at the next start.
 //! - A version the site no longer takes must be left: the window comes to the front and shows
 //!   nothing else until the update is installed. What such a version shares is refused by the
@@ -31,21 +33,46 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_updater::UpdaterExt;
 
-/// How long after the start the first look is taken, and how often after that.
-const FIRST_LOOK: Duration = Duration::from_secs(20);
+/// How long after the start the first look is taken, and how often after that. The window
+/// shows an opening screen until that first look is over (it asks where things stand when it
+/// loads, so nothing is missed if it comes up a little later).
+const FIRST_LOOK: Duration = Duration::from_millis(300);
 const LOOK_EVERY: Duration = Duration::from_secs(3600);
 
 /// What is known of newer versions, for the window.
-#[derive(Debug, Default, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Newer {
+    /// The first look of this run is not over yet: the window shows its opening screen.
+    checking: bool,
     /// The newer version found, if any.
     version: Option<String>,
     /// This version is older than the oldest the site still takes.
     required: bool,
+    /// The newer version is being downloaded and installed by itself.
+    installing: bool,
+}
+
+impl Default for Newer {
+    fn default() -> Self {
+        Self { checking: true, version: None, required: false, installing: false }
+    }
 }
 
 #[derive(Default)]
 pub struct Found(Mutex<Newer>);
+
+/// Records where things stand and tells the window when it changed.
+fn tell(app: &AppHandle, newer: &Newer) -> bool {
+    let changed = {
+        let state = app.state::<Found>();
+        let mut found = state.0.lock().expect("found version");
+        std::mem::replace(&mut *found, newer.clone()) != *newer
+    };
+    if changed {
+        let _ = app.emit_to("main", "update", newer);
+    }
+    changed
+}
 
 /// A version as three numbers; anything else is the oldest there is.
 fn numbers(version: &str) -> (u32, u32, u32) {
@@ -69,18 +96,18 @@ fn minimum(base: &str) -> Option<String> {
 pub fn watch(app: AppHandle, settings: crate::settings::Shared) {
     tauri::async_runtime::spawn(async move {
         rest(FIRST_LOOK).await;
+        let mut starting = true;
         loop {
             let version = look(&app).await;
             let base = settings.get().address().to_owned();
             let asked = tauri::async_runtime::spawn_blocking(move || minimum(&base)).await.ok().flatten();
-            let newer = Newer { required: asked.is_some_and(|minimum| retired(env!("CARGO_PKG_VERSION"), &minimum)), version };
-            let changed = {
-                let state = app.state::<Found>();
-                let mut found = state.0.lock().expect("found version");
-                std::mem::replace(&mut *found, newer.clone()) != newer
-            };
-            if changed {
-                let _ = app.emit_to("main", "update", &newer);
+            let required = asked.is_some_and(|minimum| retired(env!("CARGO_PKG_VERSION"), &minimum));
+            // Whether it installs by itself, once per version: at the start whatever happens,
+            // later on only when nothing is being played.
+            let chosen = settings.get();
+            let installing = version.as_ref().is_some_and(|version| chosen.auto_update && chosen.update_tried != *version && (starting || !crate::playing(&app)));
+            let newer = Newer { checking: false, version, required, installing };
+            if tell(&app, &newer) {
                 crate::debug::note("update", &newer);
                 // A version that must be left is said in front of everything else.
                 if newer.required {
@@ -91,15 +118,14 @@ pub fn watch(app: AppHandle, settings: crate::settings::Shared) {
                     }
                 }
             }
-            // Installed by itself when nothing is being played, once per version.
-            if let Some(version) = newer.version.clone() {
-                let chosen = settings.get();
-                if chosen.auto_update && chosen.update_tried != version && !crate::playing(&app) {
-                    settings.tried_update(&version);
-                    let _ = app.emit_to("main", "updating", &version);
-                    install(&app).await;
-                }
+            if let (true, Some(version)) = (newer.installing, newer.version.clone()) {
+                settings.tried_update(&version);
+                // On success the application leaves here. Otherwise the window goes back to
+                // saying that a version waits, with its button.
+                install(&app).await;
+                tell(&app, &Newer { installing: false, ..newer });
             }
+            starting = false;
             rest(LOOK_EVERY).await;
         }
     });
@@ -132,7 +158,17 @@ async fn install(app: &AppHandle) -> bool {
     let Ok(Some(update)) = updater.check().await else {
         return false;
     };
-    if update.download_and_install(|_, _| {}, || {}).await.is_err() {
+    // How far the download is, for the window: told at each new hundredth.
+    let (window, mut got, mut said) = (app.clone(), 0u64, 0u64);
+    let progress = move |chunk: usize, whole: Option<u64>| {
+        got += chunk as u64;
+        let hundredths = whole.filter(|whole| *whole > 0).map_or(0, |whole| got * 100 / whole);
+        if hundredths > said {
+            said = hundredths;
+            let _ = window.emit_to("main", "update-progress", hundredths.min(100));
+        }
+    };
+    if update.download_and_install(progress, || {}).await.is_err() {
         return false;
     }
     app.restart()

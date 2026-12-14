@@ -19,11 +19,13 @@ pub struct Switches {
     overlay_forge: bool,
     share_market: bool,
     share_forge: bool,
+    share_background: bool,
     follow_trade: bool,
     follow_forge: bool,
     follow_profit: bool,
     follow_log: bool,
     autostart: bool,
+    auto_update: bool,
     version: &'static str,
 }
 
@@ -34,11 +36,13 @@ impl From<Settings> for Switches {
             overlay_forge: settings.overlay_forge,
             share_market: settings.share_market,
             share_forge: settings.share_forge,
+            share_background: settings.share_background,
             follow_trade: settings.follow_trade,
             follow_forge: settings.follow_forge,
             follow_profit: settings.follow_profit,
             follow_log: settings.follow_log,
             autostart: settings.autostart,
+            auto_update: settings.auto_update,
             version: env!("CARGO_PKG_VERSION"),
         }
     }

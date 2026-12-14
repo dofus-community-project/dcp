@@ -228,7 +228,7 @@ impl Outbox {
         }
         let outbox = self.clone();
         std::thread::spawn(move || {
-            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).user_agent(crate::AGENT).build();
             let address = format!("{}/v1/ingest", base.trim_end_matches('/'));
             // The points the service holds for the account are asked for at the start, whenever
             // the player signs in or out, and then now and then for as long as they are signed

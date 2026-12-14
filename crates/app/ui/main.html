@@ -61,13 +61,19 @@
   .action:hover { filter: brightness(1.06); transform: translateY(-1px); box-shadow: 0 4px 0 #b97a10, 0 12px 24px rgba(240, 165, 31, .28); }
   .action:active { transform: translateY(2px); box-shadow: 0 1px 0 #b97a10; transition-duration: .05s; }
   .action:disabled { opacity: .55; cursor: default; filter: none; transform: none; box-shadow: 0 3px 0 #b97a10; }
-  /* A newer version is out: said quietly under the state, installed only when asked. */
-  .update { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 2px 12px; margin-top: 10px; padding: 10px 12px 10px 14px; border-radius: 12px; background: rgba(95, 227, 166, .06); animation: said .3s var(--out); }
-  .update .said { grid-column: 1 / -1; font-size: 12.5px; color: var(--soft); }
-  .update .said b { color: var(--text); font-weight: 600; }
-  .update button { grid-row: 2; grid-column: 2; font: inherit; font-size: 11.5px; font-weight: 600; color: var(--mint); background: none; border: 1px solid rgba(95, 227, 166, .45); border-radius: 99px; padding: 5px 11px; cursor: pointer; white-space: nowrap; transition: background .12s, transform .12s; }
-  .update button:hover { background: rgba(95, 227, 166, .12); } .update button:active { transform: scale(.96); }
-  .update button:disabled { opacity: .6; cursor: default; background: none; transform: none; }
+  /* A newer version is out: said in plain sight above everything, in gold like what matters. */
+  .update { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 3px 12px; margin: 2px 0 12px; padding: 12px 12px 12px 14px; border-radius: 13px; background: rgba(255, 201, 77, .1); box-shadow: inset 0 0 0 1px rgba(255, 201, 77, .45); animation: said .3s var(--out); }
+  .update .said { grid-column: 1 / -1; font-size: 13.5px; font-weight: 600; color: var(--text); }
+  .update .said b { color: var(--gold); font-weight: 700; }
+  .update button { grid-row: 2; grid-column: 2; font: inherit; font-size: 12px; font-weight: 700; color: #3d2a00; background: var(--gold); border: 0; border-radius: 9px; padding: 7px 13px; cursor: pointer; transition: transform .12s var(--out), filter .12s; }
+  .update button:hover { filter: brightness(1.08); } .update button:active { transform: scale(.96); }
+  .update button:disabled { opacity: .6; cursor: default; filter: none; transform: none; }
+  /* A version the site no longer takes: nothing else is shown until it is left. */
+  .must { position: fixed; inset: 42px 0 0 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px; text-align: center; background: #151230; animation: said .3s var(--out); }
+  .must h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
+  .must p { margin: 0; max-width: 30em; font-size: 13px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
+  .must .action { margin-top: 8px; }
+  .must .note { font-size: 11.5px; color: var(--mute); min-height: 1.4em; }
   .update .note { grid-row: 2; grid-column: 1; font-size: 11px; color: var(--mute); text-wrap: pretty; }
   h2 { font-size: 11px; font-weight: 500; color: var(--mute); letter-spacing: .09em; text-transform: uppercase; margin: 20px 2px 8px; display: flex; align-items: center; }
   h2 .legend { margin-left: auto; text-transform: none; letter-spacing: 0; color: var(--gold); display: inline-flex; align-items: center; gap: 5px; }
@@ -244,18 +250,17 @@
 </header>
 
 <main class="view" id="home">
+  <div class="update" id="update" hidden>
+    <span class="said" id="update-said">Nouvelle version <b id="update-version"></b></span>
+    <button id="update-go">Mettre à jour</button>
+    <div class="note" id="update-note"></div>
+  </div>
   <div class="status">
     <span class="dot" id="dot"></span>
     <div><div class="title" id="state">Démarrage…</div><div class="detail" id="detail"></div></div>
     <span class="server" id="server" hidden></span>
   </div>
   <button class="action" id="install" hidden>Autoriser l'écoute</button>
-
-  <div class="update" id="update" hidden>
-    <span class="said">Mise à jour disponible : version <b id="update-version"></b></span>
-    <button id="update-go">Installer la mise à jour</button>
-    <div class="note" id="update-note"></div>
-  </div>
 
   <div class="earned" id="earned" hidden>
     <div class="line"><svg class="sign"><use href="#sign"/></svg><b id="kept">0</b><span>points gagnés en partageant</span></div>
@@ -323,6 +328,17 @@
       <p>Ton historique complet reste aussi sur ton PC.</p>
     </div>
   </div>
+  <div class="item" data-switch="share_background">
+    <div class="row"><div class="body"><div class="name">La collecte de fond <span class="counts" title="Rapporte des points"><svg class="sign"><use href="#sign"/></svg></span></div><div class="what">Les personnages que ton jeu croise, pour compter les joueurs. 5 points par heure de jeu.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
+    <div class="why">
+      <p>Pendant que tu joues, ton jeu reçoit les personnages présents sur ta carte. Le logiciel en retient le niveau et la classe : c'est ce qui permet au site de dire combien de joueurs a un serveur, de quelles classes, de quels niveaux.</p>
+      <p>Ce qui part, toutes les 10 minutes : ton serveur, tes minutes de jeu, et pour chaque personnage croisé son niveau, sa classe et un code qui évite de le compter deux fois. Jamais son nom, sa guilde, ni ce qu'il dit.</p>
+      <p>En échange : 5 points par heure de jeu, sans limite par jour. Les minutes s'additionnent d'une séance à l'autre.</p>
+      <p>Éteint : rien n'est noté, rien ne part, et tu ne gagnes plus ces points.</p>
+    </div>
+  </div>
+  </div>
+  </div>
 
   <h2>Mes outils sur le site <span class="legend" style="color:var(--mute)">éteints par défaut</span></h2>
   <div class="item go" id="tools-open">
@@ -333,12 +349,26 @@
   <div class="item" data-switch="autostart">
     <div class="row"><div class="body"><div class="name">Lancer avec Windows</div><div class="what">Il attend près de l'horloge. Tant que Dofus est fermé, il ne retient rien.</div></div><span class="switch"></span></div>
   </div>
+  <div class="item" data-switch="auto_update">
+    <div class="row"><div class="body"><div class="name">Mises à jour automatiques</div><div class="what">Installées toutes seules, jamais pendant que tu joues.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
+    <div class="why">
+      <p>Quand une nouvelle version sort et que Dofus n'est pas lancé, le logiciel la télécharge, se ferme et se relance à jour. Ça prend moins d'une minute.</p>
+      <p>Si tu joues, rien ne redémarre : un bandeau en haut de cette fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.</p>
+      <p>Éteint : le bandeau te prévient, et c'est toi qui cliques. Une mise à jour obligatoire reste obligatoire.</p>
+    </div>
+  </div>
 
   <div class="foot">
     <div class="links"><a id="journal">Voir tout ce qui est parti</a><a id="heard">Voir ce qui est écouté</a><a id="remove" hidden>Retirer l'écoute</a></div>
     <div class="about"><span id="version"></span> · Projet de joueurs, sans lien avec Ankama.<br>Le code source est accessible sur <a class="source"></a></div>
   </div>
 </main>
+<div class="must" id="must" hidden>
+  <h1>Mise à jour obligatoire</h1>
+  <p>Le site n'accepte plus cette version : ce que tu partages n'est plus pris et ne rapporte plus de points. La mise à jour prend moins d'une minute.</p>
+  <button class="action" id="must-go">Mettre à jour maintenant</button>
+  <div class="note" id="must-note">Le logiciel se ferme puis se relance, à jour. Ton jeu n'est pas touché.</div>
+</div>
 
 <section class="view reader" id="reader" hidden>
   <div>
@@ -354,6 +384,10 @@
       <span class="for">Pour la forgemagie</span><span class="state"></span>
       <ul><li>l'objet posé à l'atelier</li><li>le résultat de chaque rune</li></ul>
     </div>
+    <div class="group" data-for="share_background">
+      <span class="for">Pour la collecte de fond</span><span class="state"></span>
+      <ul><li>les personnages présents sur ta carte : leur niveau et leur apparence, qui dit leur classe</li><li>le fait que ton jeu tourne, minute par minute</li></ul>
+    </div>
     <div class="group" id="heard-tools" hidden>
       <span class="for">Pour tes outils</span><span class="state">écouté</span>
       <ul id="heard-needs"></ul>
@@ -365,7 +399,7 @@
   </div>
   <ul class="does">
     <li class="yes">Passive : rien n'est envoyé au jeu, rien n'y est modifié.</li>
-    <li class="no">Jamais retenu : discussion, déplacements, combats, échanges, identifiants.</li>
+    <li class="no">Jamais retenu : discussion, déplacements, combats, échanges, identifiants, noms des autres joueurs.</li>
   </ul>
   <p class="shown" id="asked">Windows demande ton accord une fois.</p>
   <div class="item" data-switch="autostart" id="reader-start">
@@ -554,28 +588,44 @@
   byId("cancel").onclick = () => invoke("cancel_sign_in").then(showAccount);
   byId("signout").onclick = () => invoke("sign_out").then(showAccount);
 
-  // A newer version: told when the application has found one, installed when the player asks.
-  // Nothing restarts by itself.
+  // A newer version: said in plain sight, installed by itself when nothing is being played
+  // (see the switch), or when the player asks. A version the site no longer takes hides
+  // everything else until it is left.
   const UPDATE_NOTE = "Le logiciel se ferme puis se relance, à jour. Ton jeu n'est pas touché.";
-  function showUpdate(version) {
-    byId("update").hidden = !version;
-    byId("update-version").textContent = version || "";
+  function showUpdate(newer) {
+    newer = newer || {};
+    byId("update").hidden = !newer.version || !!newer.required;
+    byId("update-said").firstChild.textContent = "Nouvelle version ";
+    byId("update-version").textContent = newer.version || "";
     byId("update-note").textContent = UPDATE_NOTE;
     byId("update-go").disabled = false;
-    byId("update-go").textContent = "Installer la mise à jour";
+    byId("update-go").textContent = "Mettre à jour";
+    byId("must").hidden = !newer.required;
   }
   listen("update", ({ payload }) => showUpdate(payload));
   invoke("update").then(showUpdate);
-  byId("update-go").onclick = async () => {
+  // The application installs it by itself: said while it downloads, before it closes.
+  listen("updating", ({ payload }) => {
+    byId("update").hidden = false;
+    byId("update-said").firstChild.textContent = "Mise à jour en cours : version ";
+    byId("update-version").textContent = payload;
     byId("update-go").disabled = true;
     byId("update-go").textContent = "Téléchargement…";
+  });
+  async function install(button, note) {
+    button.disabled = true;
+    const said = button.textContent;
+    button.textContent = "Téléchargement…";
     // On success the application leaves before this comes back.
     if (!await invoke("install_update")) {
-      byId("update-go").disabled = false;
-      byId("update-go").textContent = "Réessayer";
-      byId("update-note").textContent = "La mise à jour n'a pas pu se télécharger. Réessaie dans un moment.";
+      button.disabled = false;
+      button.textContent = "Réessayer";
+      note.textContent = "La mise à jour n'a pas pu se télécharger. Réessaie dans un moment.";
+      return said;
     }
-  };
+  }
+  byId("update-go").onclick = () => install(byId("update-go"), byId("update-note"));
+  byId("must-go").onclick = () => install(byId("must-go"), byId("must-note"));
 
   // What has left the machine, newest first, as it leaves.
   const KEPT = 200, lines = byId("lines");

@@ -3,6 +3,22 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.2.0
+
+- La collecte de fond : pendant que tu joues, le logiciel note tes minutes de jeu et, pour chaque
+  personnage que ton jeu croise sur ta carte, son niveau et sa classe. C'est ce qui permettra au
+  site de dire combien de joueurs a un serveur, de quelles classes et de quels niveaux. Le nom
+  des personnages ne part jamais.
+- En échange : 5 points par heure de jeu avec le logiciel ouvert, sans limite par jour.
+- Un interrupteur, « La collecte de fond », allumé par défaut : éteint, rien n'est noté ni envoyé.
+- Les mises à jour ne passent plus inaperçues : elles s'installent toutes seules quand Dofus n'est
+  pas lancé (interrupteur « Mises à jour automatiques »), jamais pendant que tu joues ; sinon un
+  bandeau en haut de la fenêtre te prévient. Quand le site n'accepte plus une version, la fenêtre
+  n'affiche plus que la mise à jour à faire.
+- Le logiciel dit sa version au site à chaque envoi, pour qu'une version retirée soit refusée.
+- Tout ce qui est écouté est déclaré dans `definitions/listened.json` ; un test échoue si la
+  fenêtre ou le README ne le disent pas mot pour mot.
+
 ## 0.1.2
 
 - Le logiciel ne s'ouvre plus en double : le lancer alors qu'il tourne déjà (dans la zone de

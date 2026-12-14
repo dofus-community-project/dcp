@@ -76,7 +76,7 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
         if base.is_empty() {
             return;
         }
-        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).build();
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(8)).user_agent(crate::AGENT).build();
         let mut sheets: HashMap<(u32, u64), (Instant, Option<serde_json::Value>)> = HashMap::new();
         let base = base.trim_end_matches('/').to_owned();
         // The prints of the items' icons, to recognise the rows of the game's lists, then the

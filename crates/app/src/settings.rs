@@ -17,6 +17,9 @@ pub struct Settings {
     /// What leaves this machine.
     pub share_market: bool,
     pub share_forge: bool,
+    /// What the game says on its own while the player plays: the time played and the
+    /// characters met (see `background`).
+    pub share_background: bool,
     /// Personal tools on the site, each needing a little more of the game to be listened to.
     /// Off unless the player turns them on, one by one (see `keeps`). The last one orders
     /// what the others noted: it needs nothing of its own.
@@ -26,6 +29,10 @@ pub struct Settings {
     pub follow_log: bool,
     /// Start with Windows, in the notification area.
     pub autostart: bool,
+    /// Install a newer version by itself when nothing is being played (see `update`).
+    pub auto_update: bool,
+    /// The last version an automatic installation was tried for: one try per version.
+    pub update_tried: String,
     /// Address of the price service, when it is not the public one (see `address`), and
     /// access to it. Not shown in the window.
     pub service: String,
@@ -43,7 +50,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         // Everything on: that is what gives the best experience, and each switch says what it does.
-        Self { overlay_market: true, overlay_forge: true, share_market: true, share_forge: true, follow_trade: false, follow_forge: false, follow_profit: false, follow_log: false, autostart: true, service: String::new(), token: String::new(), email: String::new(), expired: false, introduced: false }
+        Self { overlay_market: true, overlay_forge: true, share_market: true, share_forge: true, share_background: true, follow_trade: false, follow_forge: false, follow_profit: false, follow_log: false, autostart: true, auto_update: true, update_tried: String::new(), service: String::new(), token: String::new(), email: String::new(), expired: false, introduced: false }
     }
 }
 
@@ -56,6 +63,11 @@ impl Settings {
     pub fn address(&self) -> &str {
         let kept = self.service.trim().trim_end_matches('/');
         if kept.is_empty() { PUBLIC_SERVICE } else { kept }
+    }
+
+    /// Whether what the game says on its own is noted: signed in, and the switch left on.
+    pub fn notes_background(&self) -> bool {
+        self.share_background && !self.token.is_empty()
     }
 
     /// Whether readings of this kind may be sent.
@@ -77,6 +89,8 @@ impl Settings {
         match message {
             // Recognised, and of no use to anything yet: not listened to.
             "crush_result" => false,
+            // A character arriving where the player is: only for the background sharing.
+            "character_seen" | "map_actors" => self.notes_background(),
             "workshop_placed" | "forge_result" => self.overlay_forge || self.share_forge || self.follow_forge,
             "purchase_notice" | "sale_notice" | "offline_sales" => self.follow_trade || self.follow_forge || self.follow_profit,
             "character_sheet" => self.follow_profit,
@@ -111,11 +125,13 @@ impl Settings {
             "overlay_forge" => &mut self.overlay_forge,
             "share_market" => &mut self.share_market,
             "share_forge" => &mut self.share_forge,
+            "share_background" => &mut self.share_background,
             "follow_trade" => &mut self.follow_trade,
             "follow_forge" => &mut self.follow_forge,
             "follow_profit" => &mut self.follow_profit,
             "follow_log" => &mut self.follow_log,
             "autostart" => &mut self.autostart,
+            "auto_update" => &mut self.auto_update,
             _ => return false,
         };
         *target = on;
@@ -175,6 +191,13 @@ impl Shared {
     pub fn sign_in(&self, token: &str, email: &str) {
         let mut current = self.current.lock().expect("settings");
         (current.token, current.email, current.expired) = (token.to_owned(), email.to_owned(), false);
+        self.save(&current);
+    }
+
+    /// An automatic installation of `version` is about to be tried: it is not tried again.
+    pub fn tried_update(&self, version: &str) {
+        let mut current = self.current.lock().expect("settings");
+        current.update_tried = version.to_owned();
         self.save(&current);
     }
 
@@ -305,6 +328,42 @@ fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    /// Everything that is listened to is declared once, in `definitions/listened.json`, and
+    /// shown as declared: a message the definitions describe and the declaration does not
+    /// name, a line the window or the README does not carry word for word, a switch that does
+    /// not exist, all fail here. This is what guarantees that what is listened to is said.
+    #[test]
+    fn everything_listened_to_is_declared_and_shown() {
+        let declared: serde_json::Value = serde_json::from_str(include_str!("../../../definitions/listened.json")).expect("the declaration reads");
+        let definitions: serde_json::Value = serde_json::from_str(protocol::BUNDLED).expect("the definitions read");
+        let (window, readme) = (include_str!("../ui/main.html"), include_str!("../../../README.md"));
+        let mut named: Vec<&str> = declared["recognised_but_ignored"].as_array().expect("a list").iter().filter_map(|name| name.as_str()).collect();
+        for group in declared["groups"].as_array().expect("groups") {
+            let title = group["title"].as_str().expect("a title");
+            assert!(window.contains(title), "the window does not show « {title} »");
+            assert!(readme.contains(title), "the README does not show « {title} »");
+            for switch in group["switches"].as_array().expect("switches") {
+                let name = switch.as_str().expect("a name");
+                assert!(Settings::default().switch(name, true), "no switch is called {name}");
+            }
+            for line in group["lines"].as_array().expect("lines") {
+                let text = line["text"].as_str().expect("a text");
+                // The tools' lines are written by the window when a tool is on: it carries them in its script.
+                assert!(window.contains(text) || group["id"] == "tools", "the window does not show « {text} »");
+                assert!(readme.contains(text), "the README does not show « {text} »");
+                named.extend(line["messages"].as_array().expect("messages").iter().filter_map(|name| name.as_str()));
+            }
+        }
+        for message in definitions["messages"].as_array().expect("messages") {
+            let name = message["name"].as_str().expect("a name");
+            assert_eq!(named.iter().filter(|known| **known == name).count(), 1, "{name} is listened to and declared {} time(s)", named.iter().filter(|known| **known == name).count());
+        }
+        for name in &named {
+            assert!(definitions["messages"].as_array().expect("messages").iter().any(|message| message["name"] == *name), "{name} is declared and no definition describes it");
+        }
+    }
+
+
     use super::*;
 
     #[test]

@@ -1,0 +1,130 @@
+{
+ "about": "Everything the application listens to, and nothing else. A message of definitions/messages.json that is not named here fails the tests, and so does a line that the window (crates/app/ui/main.html) or the README does not show word for word. Adding or changing what is listened to starts here.",
+ "groups": [
+  {
+   "id": "market",
+   "title": "Pour l'HDV",
+   "switches": [
+    "overlay_market",
+    "share_market"
+   ],
+   "lines": [
+    {
+     "text": "les annonces d'un objet que tu ouvres : prix et jets",
+     "messages": [
+      "item_offers",
+      "market_request"
+     ]
+    },
+    {
+     "text": "son cours des ventes, la liste d'une catégorie",
+     "messages": [
+      "sales_history",
+      "category_items"
+     ]
+    },
+    {
+     "text": "les prix moyens du jour",
+     "messages": [
+      "average_prices"
+     ]
+    },
+    {
+     "text": "tes annonces et tes objets, pour comparer les tiens",
+     "messages": [
+      "own_listings",
+      "listing_added",
+      "listing_changed",
+      "listing_removed",
+      "inventory",
+      "character_chosen"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "forge",
+   "title": "Pour la forgemagie",
+   "switches": [
+    "overlay_forge",
+    "share_forge"
+   ],
+   "lines": [
+    {
+     "text": "l'objet posé à l'atelier",
+     "messages": [
+      "workshop_placed"
+     ]
+    },
+    {
+     "text": "le résultat de chaque rune",
+     "messages": [
+      "forge_result"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "background",
+   "title": "Pour la collecte de fond",
+   "switches": [
+    "share_background"
+   ],
+   "lines": [
+    {
+     "text": "les personnages présents sur ta carte : leur niveau et leur apparence, qui dit leur classe",
+     "messages": [
+      "character_seen",
+      "map_actors"
+     ]
+    },
+    {
+     "text": "le fait que ton jeu tourne, minute par minute",
+     "messages": []
+    }
+   ]
+  },
+  {
+   "id": "tools",
+   "title": "Pour tes outils",
+   "switches": [
+    "follow_trade",
+    "follow_forge",
+    "follow_profit"
+   ],
+   "lines": [
+    {
+     "text": "tes achats à l'HDV, tes ventes encaissées pendant que tu joues, et le montant de celles faites en ton absence",
+     "messages": [
+      "purchase_notice",
+      "sale_notice",
+      "offline_sales"
+     ]
+    },
+    {
+     "text": "ton total de kamas, pour l'outil Bénéfices seulement",
+     "messages": [
+      "character_sheet"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "always",
+   "title": "Toujours",
+   "switches": [],
+   "lines": [
+    {
+     "text": "le serveur de jeu que tu choisis",
+     "messages": [
+      "server_choice",
+      "server_address"
+     ]
+    }
+   ]
+  }
+ ],
+ "recognised_but_ignored": [
+  "crush_result"
+ ]
+}

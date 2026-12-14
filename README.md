@@ -24,6 +24,11 @@ Pour la forgemagie (si l'affichage forgemagie ou le partage des résultats est a
 - l'objet posé à l'atelier ;
 - le résultat de chaque rune.
 
+Pour la collecte de fond (si elle est allumée) :
+
+- les personnages présents sur ta carte : leur niveau et leur apparence, qui dit leur classe ;
+- le fait que ton jeu tourne, minute par minute.
+
 Pour tes outils sur le site (éteints par défaut ; chacun n'ajoute que ce dont il a besoin) :
 
 - tes achats à l'HDV, tes ventes encaissées pendant que tu joues, et le montant de celles faites en ton absence ;
@@ -48,6 +53,7 @@ Ce que tu partages, avec un interrupteur pour chaque ligne :
 
 - les prix que tu vois à l'HDV : annonces d'un objet (prix et jets), cours des ventes, liste d'une catégorie, prix moyens du jour ;
 - tes résultats de forgemagie : l'objet posé à l'atelier, la rune, le résultat.
+- la collecte de fond : toutes les 10 minutes, tes minutes de jeu par serveur, et pour chaque personnage que ton jeu a croisé sur ta carte son niveau, les numéros de son apparence (qui disent sa classe) et un code calculé sur ton PC qui évite de le compter deux fois. Son nom, sa guilde et le numéro que le jeu lui donne ne partent pas. C'est ce qui donne les 5 points par heure de jeu (`crates/app/src/background.rs`).
 
 Chaque envoi porte le serveur de jeu et l'heure. Du message du jeu, seuls les champs nommés dans `definitions/messages.json` partent, tels que le jeu les a écrits : le logiciel ne calcule rien à la place.
 
@@ -71,10 +77,10 @@ Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Voir tout ce q
 - Envoyer quoi que ce soit au jeu : ni clic, ni touche, ni message.
 - Lire ou modifier la mémoire du jeu.
 - Toucher aux fichiers du jeu.
-- Retenir ta discussion, tes déplacements, tes combats, tes échanges, tes identifiants.
+- Retenir ta discussion, tes déplacements, tes combats, tes échanges, tes identifiants, le nom des autres joueurs.
 - Envoyer le nom de ton personnage ou de ton compte.
 - Envoyer ou garder des images de ton écran.
-- Installer une mise à jour sans que tu cliques.
+- Installer une mise à jour pendant que tu joues.
 
 ## Où c'est dans le code
 
@@ -84,12 +90,23 @@ Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Voir tout ce q
 | Comment le réseau est-il écouté ? | `crates/reader/src/capture.rs` : tout ce qui n'est pas la connexion du jeu est écarté dans `parse_segment` |
 | Quelle partie demande les droits d'administrateur ? | `crates/service`, courte exprès : c'est `dcp-reader-service.exe` |
 | Qu'est-ce qui est ignoré quand un interrupteur est éteint ? | `listens_to`, `shares` et `keeps`, dans `crates/app/src/settings.rs` |
-| Qu'est-ce qui part ? | `crates/app/src/contribute.rs` (ce qui est partagé), `crates/app/src/personal.rs` (ce que tes outils notent pour ton compte) et `crates/app/src/service.rs` (les questions pour l'affichage en jeu) |
+| Qu'est-ce qui est écouté, en un seul endroit ? | `definitions/listened.json` : la déclaration que la fenêtre et ce fichier reprennent mot pour mot (un test le vérifie) |
+| Qu'est-ce qui part ? | `crates/app/src/contribute.rs` (ce qui est partagé), `crates/app/src/background.rs` (la collecte de fond), `crates/app/src/personal.rs` (ce que tes outils notent pour ton compte) et `crates/app/src/service.rs` (les questions pour l'affichage en jeu) |
 | Que reste-t-il d'un message avant l'envoi ? | `described`, dans `crates/protocol/src/matcher.rs` |
 | Où est le journal de ce qui est parti ? | `crates/app/src/journal.rs` |
 | Comment l'écran est-il regardé ? | `crates/locator`, et `follow_game` dans `crates/app/src/main.rs` |
 | Comment se font les mises à jour ? | `crates/app/src/update.rs` |
 | Que fait l'installeur en plus de copier les fichiers ? | `crates/app/installer/hooks.nsh` |
+
+## Les mises à jour
+
+Le logiciel regarde à son lancement, puis toutes les heures, s'il existe une version plus récente sur la page des versions de ce dépôt. Il demande aussi au site quelle est la plus ancienne version qu'il accepte encore.
+
+- Une nouvelle version s'installe toute seule quand Dofus n'est pas lancé : le logiciel se ferme, l'installeur tourne sans rien demander, le logiciel se relance. Un interrupteur, « Mises à jour automatiques », l'éteint.
+- Pendant que tu joues, rien ne redémarre : un bandeau en haut de la fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.
+- Une version que le site n'accepte plus doit être quittée : la fenêtre n'affiche plus que la mise à jour à faire, et le site refuse ce que cette version partage.
+
+L'installeur téléchargé n'est accepté que s'il porte la signature du projet (`crates/app/src/update.rs`).
 
 ## Ce que Windows te montre
 

@@ -60,7 +60,7 @@ pub struct Pending {
 }
 
 fn agent() -> ureq::Agent {
-    ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).build()
+    ureq::AgentBuilder::new().timeout(Duration::from_secs(15)).user_agent(crate::AGENT).build()
 }
 
 pub fn signed_in(settings: &Shared) -> Account {

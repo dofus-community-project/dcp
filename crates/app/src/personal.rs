@@ -219,7 +219,7 @@ impl Notes {
     pub fn start_sending(&self, base: String, settings: Shared, journal: Journal) {
         let notes = self.clone();
         std::thread::spawn(move || {
-            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).build();
+            let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).user_agent(crate::AGENT).build();
             let address = format!("{}/v1/account/readings", base.trim_end_matches('/'));
             // The kinds the service takes for the account asked with, and when to ask again.
             let mut taken: Vec<String> = Vec::new();

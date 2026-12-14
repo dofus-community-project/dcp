@@ -72,6 +72,8 @@ fn label(kind: &str) -> Option<&'static str> {
         "prix" => "prix moyens",
         "atelier" => "posé à l'atelier",
         "clic" => "résultat de rune",
+        "fond" => "collecte de fond : leur niveau et leur classe",
+        "heure" => "collecte de fond : ton temps de jeu",
         // The window writes "pour toi" beside these: they go to the player's account only.
         "perso-achat" => "pour tes outils : un achat à l'HDV",
         "perso-vente" => "pour tes outils : une vente encaissée",
@@ -198,6 +200,21 @@ impl Journal {
         self.add(lines);
     }
 
+    /// What the game said on its own has just been told (see `background`): how many
+    /// characters met, and the points the time played has just earned.
+    pub fn background(&self, server: u32, met: usize, points: f64) {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
+        let line = |kind: &str, reference: u64, points: Option<f64>| Line { id: 0, at, kind: kind.to_owned(), reference, server, bytes: 0, item: None, points };
+        let mut lines = Vec::new();
+        if met > 0 {
+            lines.push(line("fond", met as u64, None));
+        }
+        if points > 0.0 {
+            lines.push(line("heure", (points / 5.0).round().max(1.0) as u64, Some(points)));
+        }
+        self.add(lines);
+    }
+
     /// A question has just been asked. `reference` is the item or the category it is about,
     /// or how many of the player's listings it holds; `bytes` the size of what was sent.
     pub fn asked(&self, question: Question, server: u32, reference: u64, bytes: usize) {
@@ -264,6 +281,9 @@ impl Journal {
     fn shown(&self, line: &Line) -> Shown {
         let about = match (line.kind.as_str(), line.item) {
             ("prix", _) => "Tous les objets".to_owned(),
+            ("fond", _) if line.reference == 1 => "1 personnage croisé".to_owned(),
+            ("fond", _) => format!("{} personnages croisés", line.reference),
+            ("heure", _) => format!("{} h de jeu", line.reference.max(1)),
             ("liste" | "question-liste", _) => format!("Catégorie n° {}", line.reference),
             ("perso-inventaire", _) => format!("Ton inventaire ({} objets)", line.reference),
             ("perso-banque", _) => format!("Ta banque ({} objets)", line.reference),

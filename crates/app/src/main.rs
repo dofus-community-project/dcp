@@ -9,6 +9,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod account;
+mod background;
 mod contribute;
 mod debug;
 mod desktop;
@@ -41,6 +42,15 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, Position, Size, WebviewWindow, WindowEvent};
 use windows::Win32::Foundation::HWND;
+
+/// How the application names itself to the site: its version, so that one the site no longer
+/// takes can be told to update (see `update`).
+pub const AGENT: &str = concat!("DCP/", env!("CARGO_PKG_VERSION"));
+
+/// Whether a game has been heard talking to its server during this run.
+pub fn playing(app: &AppHandle) -> bool {
+    app.state::<Latest>().0.lock().expect("latest reading").playing
+}
 use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
 
 /// How often the game's presence is checked: the overlay must vanish at once.
@@ -308,7 +318,7 @@ fn main() {
             let handle = app.handle().clone();
             sent_for_reading.attach(handle.clone());
             std::thread::spawn(move || read_game(&handle, &for_reading, &marks_for_reading, &noted, &in_front, sent_for_reading));
-            update::watch(app.handle().clone());
+            update::watch(app.handle().clone(), app.state::<settings::Shared>().inner().clone());
             if let Some(seconds) = seconds {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
@@ -952,6 +962,10 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
     let windows = app.clone();
     let notes = personal::Notes::open(personal::notes_file());
     notes.start_sending(access.address().to_owned(), chosen.clone(), sent.clone());
+    // What the game says on its own: the time played and the characters met.
+    let behind = background::Background::open(settings::folder().map(|folder| folder.join("background.json")));
+    let behind_journal = sent.clone();
+    behind.start_telling(access.address().to_owned(), chosen.clone(), app.state::<Attention>().0.clone(), move |server, met, points| behind_journal.background(server, met, points));
     // The account is looked after more closely while the window is on screen, and at once
     // when it has just come to the front.
     let window = app.clone();
@@ -1062,6 +1076,11 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                 continue;
             };
             let server = servers.at(*record.server.ip());
+            // The game is running and the player is signed in: this minute counts as played.
+            let noting = replayed.is_none() && !replaying && chosen.get().notes_background();
+            if let (true, Some(server)) = (noting, server) {
+                behind.heard(server, record.unix_ms);
+            }
             // Which connections are still there, and whose they are: asked of Windows when a
             // connection appears and every few seconds. One that has ended, or whose game has
             // opened another since (a change of server), is let go with everything known of it.
@@ -1117,6 +1136,13 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
             if let Some(found) = definitions.recognise(direction, body).filter(|found| chosen.get().listens_to(&found.name)) {
                 interest.note(&found.name);
                 let tools = chosen.get();
+                // A character arrived where the player is: noted for the background sharing,
+                // and of no use to anything else.
+                if found.name == "character_seen" || found.name == "map_actors" {
+                    if let (true, Some(server)) = (noting, server) {
+                        behind.saw(server, record.unix_ms, &found.content);
+                    }
+                }
                 // The character this connection plays, when the game has just said so.
                 if found.name == "character_chosen" {
                     let told = found.content.get("chosen").and_then(|chosen| chosen.get("character")).and_then(|character| character.get("identifier")).and_then(protocol::Value::number);

@@ -15,6 +15,7 @@ L'écoute se fait sur le réseau de ton PC, en lecture seule, sur le port du jeu
 Pour l'HDV (si l'affichage HDV ou le partage des prix est allumé) :
 
 - les annonces d'un objet que tu ouvres : prix et jets ;
+- le niveau et l'expérience d'un familier ou d'une monture, avec son annonce ;
 - son cours des ventes, la liste d'une catégorie ;
 - les prix moyens du jour ;
 - tes annonces et tes objets, pour comparer les tiens.
@@ -63,7 +64,7 @@ Vers https://dofus-community-project.com, et nulle part ailleurs. Sans compte co
 
 Ce que tu partages, avec un interrupteur pour chaque ligne :
 
-- les prix que tu vois à l'HDV : annonces d'un objet (prix et jets), cours des ventes, liste d'une catégorie, prix moyens du jour ;
+- les prix que tu vois à l'HDV : annonces d'un objet (prix et jets ; pour un familier ou une monture, aussi son niveau et son expérience), cours des ventes, liste d'une catégorie, prix moyens du jour ;
 - tes résultats de forgemagie : l'objet posé à l'atelier, la rune, le résultat.
 - la collecte de fond : toutes les 10 minutes, tes minutes de jeu par serveur, et pour chaque personnage que ton jeu a croisé sur ta carte son niveau, les numéros de son apparence (qui disent sa classe) et un code calculé sur ton PC qui évite de le compter deux fois. Son nom, sa guilde et le numéro que le jeu lui donne ne partent pas. C'est ce qui donne les 5 points par heure de jeu (`crates/app/src/background.rs`).
 
@@ -81,16 +82,22 @@ Tes combats, si « Mes combats » est allumé (`crates/app/src/fights.rs`) :
 - un combat qui n'a pas pu partir attend dans le dossier de données (`fights`, 20 au plus, les plus anciens effacés d'abord) et repart plus tard. Sans compte connecté, aucun combat n'est gardé ;
 - éteindre « Mes combats » arrête tout : plus rien n'est gardé ni envoyé, et ce qui attendait est effacé. Ça ne rapporte pas de points.
 
-Ce que tes outils notent pour ton compte, si tu en allumes un : les messages de la liste ci-dessus, réduits de la même façon, rangés à part de ce qui est partagé. Ils ne rapportent pas de points. Ces outils ne sont pas encore sur le site : ce qu'un outil allumé note est gardé sur ton PC dès maintenant (`personal.jsonl`, dans le dossier de données, 5 000 notes au plus, les plus anciennes effacées d'abord) et ne part vers ton compte que lorsque le site dit savoir le recevoir. Éteindre un outil efface ce qui attendait pour lui.
+Ce que tes outils notent pour ton compte, si tu en allumes un (`crates/app/src/personal.rs`) : les messages de la liste ci-dessus, réduits de la même façon, rangés à part de ce qui est partagé. Ils ne rapportent pas de points.
 
-Les questions posées au site pour l'affichage en jeu, tant que cet affichage est allumé. Le site répond et n'en garde rien :
+- ce qu'un outil allumé note est d'abord gardé sur ton PC (`personal.jsonl`, dans le dossier de données, 5 000 notes au plus, les plus anciennes effacées d'abord) ;
+- compte connecté, ces notes partent sur ton compte peu après. Le logiciel demande d'abord au site quelles notes il prend, n'envoie que celles-là, et les efface de ton PC dès que le site les a reçues. Sans compte connecté, elles attendent sur ton PC et partent quand tu te connectes ;
+- sur le site, elles sont dans « Mon commerce » (bêta) : toi seul les vois, et tu peux les y effacer ;
+- chaque envoi a sa ligne dans le journal, marquée « pour toi » ;
+- éteindre un outil efface ce qui attendait encore pour lui sur ton PC. Ce qui est déjà sur ton compte y reste, tant que tu ne l'effaces pas sur le site.
+
+Les questions posées au site pour l'affichage en jeu, tant que cet affichage est allumé, avec l'accès de ton compte : le site sait qui les pose. Il répond et n'en garde rien :
 
 - ce que vaut l'objet que tu regardes, et ses lignes pour la forgemagie (son numéro) ;
 - quels prix sont à voir dans la liste ouverte (les numéros des objets de la catégorie) ;
 - ce que valent tes exemplaires de l'objet ouvert (leur jet) ;
 - où en sont tes annonces (objet, prix et jet de chacune).
 
-Pour le compte : une demande de connexion, qui ne dit rien de toi et ouvre le site dans ton navigateur ; une fois que tu as confirmé sur le site, le logiciel reçoit un accès propre à cet appareil et l'adresse de ton compte, pour l'afficher.
+Pour le compte : une demande de connexion, qui ne dit rien de toi et ouvre le site dans ton navigateur ; une fois que tu as confirmé sur le site, le logiciel reçoit un accès propre à cet appareil et l'adresse de ton compte, pour l'afficher. Cet accès part avec tout ce qui part de ton jeu (partages, collecte de fond, combats, notes de tes outils) et avec chaque question posée pour l'affichage en jeu : c'est ce qui dit au site que c'est toi. Il ne part pas avec les téléchargements du paragraphe suivant.
 
 Au démarrage, le logiciel télécharge du site la liste des objets et les empreintes de leurs icônes, pour reconnaître les lignes de l'HDV. Pour les mises à jour, il lit `latest.json` sur la page des versions de ce dépôt. Au démarrage puis toutes les heures, il demande au site la plus ancienne version acceptée et la liste des messages d'un combat (`/v1/software`), et, si « Mes combats » est allumé, la liste des cartes de donjon (`/v1/dungeons/maps`). Rien de toi n'est envoyé dans ces cas.
 
@@ -105,8 +112,10 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | `shared.log`, `shared.earlier.log` | le journal de ce qui est parti | 30 à 60 jours, 16 Mo par fichier au plus |
 | `outbox.jsonl` | ce qui attend de partir vers le site | 20 000 relevés ; au-delà, les nouveaux ne sont pas gardés |
 | `held.jsonl` | ce qui a été vu sur un serveur pas encore reconnu | 5 000 relevés, 3 jours |
-| `personal.jsonl` | ce que tes outils ont noté | 5 000 notes, les plus anciennes effacées d'abord |
+| `personal.jsonl` | ce que tes outils ont noté et qui n'est pas encore sur ton compte | 5 000 notes, les plus anciennes effacées d'abord |
 | `fights` | les combats qui attendent de partir | 20 combats, 24 Mo |
+| `workshop.jsonl` | ce que l'atelier de forgemagie a dit, réduit comme ce qui part : ton historique, qui ne part pas | 40 000 messages (deux par rune), les plus anciens effacés d'abord |
+| `forge.jsonl` | les runes que tu as passées, tirées de ces messages | 20 000 runes, les plus anciennes effacées d'abord |
 | `background.json` | la collecte de fond pas encore envoyée | 72 heures, 5 000 personnages par heure et par serveur |
 | `hosts.json` | l'adresse des serveurs de jeu absents des définitions | une ligne par serveur de jeu |
 | `settings.json`, `settings.unread.json` | tes réglages, et au plus une copie de réglages illisibles | deux fichiers |

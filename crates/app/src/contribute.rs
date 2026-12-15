@@ -103,8 +103,10 @@ impl Session {
                 (offers > 0 || self.just_opened(reference)).then_some(("lots", reference))
             }
             // The rune workshop: what is put on the bench (the item, then each rune) and the
-            // outcome of every rune played. An item put on another bench carries no remainder.
-            "workshop_placed" => found.content.get("remainder").is_some().then_some(("atelier", reference)),
+            // outcome of every rune played. The definitions take these from the rune workshop
+            // alone: an ingredient on a crafting bench, the outcome of a craft or an item on the
+            // crusher is another message for them.
+            "workshop_placed" => Some(("atelier", reference)),
             "forge_result" => Some(("clic", reference)),
             "category_items" => {
                 let items = found.content.get("items").map_or(0, |items| items.list().len());
@@ -425,41 +427,6 @@ pub fn release(server_at: impl Fn(std::net::Ipv4Addr) -> Option<u32>, described:
     }
     write_held(&file, &waiting);
     ready
-}
-
-/// Adds a played rune to the player's own history, kept on this machine.
-pub fn keep_click(click: &crate::workshop::Click) {
-    use std::io::Write;
-    let Some(file) = outbox_file().map(|file| file.with_file_name("forge.jsonl")) else {
-        return;
-    };
-    if let Some(folder) = file.parent() {
-        let _ = fs::create_dir_all(folder);
-    }
-    let Ok(line) = serde_json::to_string(click) else {
-        return;
-    };
-    if let Ok(mut history) = fs::OpenOptions::new().create(true).append(true).open(file) {
-        let _ = writeln!(history, "{line}");
-    }
-}
-
-/// Adds what the rune workshop has just said to the player's own record of it, kept on this
-/// machine: the message as it came, reduced to the fields the definitions name, with its time
-/// and game server. The history of runes played is worked out from these; should it ever be
-/// worked out wrongly, it can be worked out again.
-pub fn keep_workshop(message: &str, unix_ms: u64, server: Option<u32>, body: &[u8]) {
-    use std::io::Write;
-    let Some(file) = outbox_file().map(|file| file.with_file_name("workshop.jsonl")) else {
-        return;
-    };
-    if let Some(folder) = file.parent() {
-        let _ = fs::create_dir_all(folder);
-    }
-    let line = serde_json::json!({ "at": unix_ms as f64 / 1000.0, "server": server, "message": message, "body": base64::engine::general_purpose::STANDARD.encode(body) });
-    if let Ok(mut record) = fs::OpenOptions::new().create(true).append(true).open(file) {
-        let _ = writeln!(record, "{line}");
-    }
 }
 
 /// Where the outbox is kept on this machine.

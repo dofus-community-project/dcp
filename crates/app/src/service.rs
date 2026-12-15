@@ -109,6 +109,7 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
             marks.learn_order(items.iter().filter_map(|(item, entry)| Some((item.parse().ok()?, (entry[0].as_u64()? as u32, entry[1].as_str()?.to_owned(), entry[2].as_u64().unwrap_or(0) as u32)))).collect());
             true
         });
+        let post = |address: &str, asked: &str, token: &str| post(&agent, &settings, address, asked, token);
         for lookup in queue {
             // The player has no listing left: nothing to ask, the overlay is told at once.
             if matches!(&lookup, Lookup::Standing { listings, .. } if listings.is_empty()) {
@@ -124,13 +125,7 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
                 Lookup::Waiting { server, category, items } => {
                     let asked = serde_json::json!({ "gids": items }).to_string();
                     journal.asked(Question::List, *server, *category, asked.len());
-                    let answer = agent
-                        .post(&format!("{base}/v1/servers/{server}/waiting"))
-                        .set("Content-Type", "application/json")
-                        .send_string(&asked)
-                        .ok()
-                        .and_then(|reply| reply.into_string().ok())
-                        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+                    let answer = post(&format!("{base}/v1/servers/{server}/waiting"), &asked, &chosen.token);
                     if let Some(waiting) = answer.as_ref().and_then(|answer| answer["waiting"].as_array()) {
                         marks.waiting(waiting.iter().filter_map(|item| item["gid"].as_u64()));
                         marks.urgent(waiting.iter().filter(|item| item["urgent"].as_bool() == Some(true)).filter_map(|item| item["gid"].as_u64()));
@@ -145,13 +140,7 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
                 Lookup::History { server, item } => {
                     let asked = serde_json::json!({ "gids": [item] }).to_string();
                     journal.asked(Question::History, *server, *item, asked.len());
-                    let answer = agent
-                        .post(&format!("{base}/v1/servers/{server}/waiting"))
-                        .set("Content-Type", "application/json")
-                        .send_string(&asked)
-                        .ok()
-                        .and_then(|reply| reply.into_string().ok())
-                        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+                    let answer = post(&format!("{base}/v1/servers/{server}/waiting"), &asked, &chosen.token);
                     if answer.as_ref().and_then(|answer| answer["history"].as_array()).is_some_and(|due| due.iter().any(|gid| gid.as_u64() == Some(*item))) {
                         let urgent = answer.as_ref().and_then(|answer| answer["history_urgent"].as_array()).is_some_and(|missing| missing.iter().any(|gid| gid.as_u64() == Some(*item)));
                         marks.history_waiting(*item, urgent);
@@ -161,13 +150,7 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
                 Lookup::Standing { server, listings } => {
                     let asked = serde_json::json!({ "listings": listings }).to_string();
                     journal.asked(Question::Listings, *server, listings.len() as u64, asked.len());
-                    let answer = agent
-                        .post(&format!("{base}/v1/servers/{server}/standing"))
-                        .set("Content-Type", "application/json")
-                        .send_string(&asked)
-                        .ok()
-                        .and_then(|reply| reply.into_string().ok())
-                        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+                    let answer = post(&format!("{base}/v1/servers/{server}/standing"), &asked, &chosen.token);
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
                     if let Some(standing) = answer.as_ref().and_then(|answer| crate::selling::Standing::from_answer(answer, now)) {
                         crate::debug::tell(&app, "selling", &standing);
@@ -177,13 +160,7 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
                 Lookup::Mine { server, item, rolls } => {
                     let asked = serde_json::json!({ "rolls": rolls }).to_string();
                     journal.asked(Question::Mine, *server, *item, asked.len());
-                    let answer = agent
-                        .post(&format!("{base}/v1/servers/{server}/objects/{item}/value"))
-                        .set("Content-Type", "application/json")
-                        .send_string(&asked)
-                        .ok()
-                        .and_then(|reply| reply.into_string().ok())
-                        .and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok());
+                    let answer = post(&format!("{base}/v1/servers/{server}/objects/{item}/value"), &asked, &chosen.token);
                     if let Some(values) = answer.as_ref().and_then(|answer| answer["values"].as_array()) {
                         let values: Vec<u64> = values.iter().filter_map(|value| value["fair"].as_u64()).collect();
                         if !values.is_empty() {
@@ -225,6 +202,20 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
     requests
 }
 
+/// Asks the service a question about what the player does (their listings, their own items, the
+/// list they have open), with their access, as the description of an item is asked: the
+/// service answers players who share, and knows who asks. An access it refuses signs this
+/// machine out, and nothing more is asked until the player signs in again. `None` when there is
+/// no answer to use.
+fn post(agent: &ureq::Agent, settings: &crate::settings::Shared, address: &str, asked: &str, token: &str) -> Option<serde_json::Value> {
+    let answered = agent.post(address).set("Authorization", &format!("Bearer {token}")).set("Content-Type", "application/json").send_string(asked);
+    if answered.as_ref().is_err_and(crate::account::refused_access) {
+        settings.expire(token);
+        return None;
+    }
+    answered.ok().and_then(|reply| reply.into_string().ok()).and_then(|text| serde_json::from_str(&text).ok())
+}
+
 fn worth(item: u64, sheet: &serde_json::Value) -> Option<Worth> {
     let tiers = sheet["tiers"]
         .as_array()
@@ -263,5 +254,74 @@ mod tests {
         assert_eq!(found.valued, vec![(11, 2_695_600)]);
         assert_eq!((found.tiers.len(), found.tiers[1].from, found.per_day), (2, 1_100_000, Some(1.73)));
         assert!(worth(1, &serde_json::json!({"tiers": []})).is_none());
+    }
+
+    /// A site that answers every request with `status` and `body`, and notes what it was
+    /// asked: (request line, authorization, body).
+    fn answering(status: u16, body: &'static str) -> (String, Arc<Mutex<Vec<(String, String, String)>>>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("listening");
+        let address = format!("http://{}", listener.local_addr().expect("address"));
+        let asked = Arc::new(Mutex::new(Vec::new()));
+        let noted = asked.clone();
+        std::thread::spawn(move || {
+            for stream in listener.incoming() {
+                let Ok(mut stream) = stream else {
+                    continue;
+                };
+                let (mut request, mut buffer) = (Vec::new(), [0u8; 4096]);
+                let whole = |request: &[u8]| {
+                    let text = String::from_utf8_lossy(request);
+                    let (head, sent) = text.split_once("\r\n\r\n")?;
+                    let length = head.lines().find_map(|line| line.to_ascii_lowercase().strip_prefix("content-length:").and_then(|length| length.trim().parse::<usize>().ok())).unwrap_or(0);
+                    (sent.len() >= length).then(|| (head.to_owned(), sent.to_owned()))
+                };
+                let (head, sent) = loop {
+                    if let Some(found) = whole(&request) {
+                        break found;
+                    }
+                    match stream.read(&mut buffer) {
+                        Ok(read) if read > 0 => request.extend_from_slice(&buffer[..read]),
+                        _ => break (String::new(), String::new()),
+                    }
+                };
+                let access = head.lines().find_map(|line| line.strip_prefix("Authorization:")).unwrap_or("").trim().to_owned();
+                noted.lock().expect("asked").push((head.lines().next().unwrap_or("").to_owned(), access, sent));
+                let _ = stream.write_all(format!("HTTP/1.1 {status} Told\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}", body.len()).as_bytes());
+            }
+        });
+        (address, asked)
+    }
+
+    #[test]
+    fn a_question_about_the_players_own_play_carries_their_access() {
+        let (base, asked) = answering(200, r#"{"waiting": []}"#);
+        let settings = crate::settings::Shared::load(None);
+        settings.sign_in("held", "someone@example.org");
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
+        for path in ["/v1/servers/290/standing", "/v1/servers/290/objects/2438/value", "/v1/servers/290/waiting"] {
+            let answer = post(&agent, &settings, &format!("{base}{path}"), r#"{"gids": [2438]}"#, "held");
+            assert_eq!(answer, Some(serde_json::json!({"waiting": []})));
+        }
+        let asked = asked.lock().expect("asked").clone();
+        assert_eq!(asked.iter().map(|(line, ..)| line.split(' ').nth(1).unwrap_or("")).collect::<Vec<_>>(), ["/v1/servers/290/standing", "/v1/servers/290/objects/2438/value", "/v1/servers/290/waiting"]);
+        assert!(asked.iter().all(|(line, access, sent)| line.starts_with("POST ") && access == "Bearer held" && sent == r#"{"gids": [2438]}"#));
+        assert_eq!(settings.get().token, "held");
+    }
+
+    #[test]
+    fn an_access_refused_on_a_question_signs_out_and_anything_else_does_not() {
+        let settings = crate::settings::Shared::load(None);
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).build();
+        // The service is unwell, or cannot be reached: no answer, and still signed in.
+        settings.sign_in("held", "someone@example.org");
+        let (unwell, _) = answering(503, "{}");
+        assert_eq!(post(&agent, &settings, &format!("{unwell}/v1/servers/290/standing"), "{}", "held"), None);
+        assert_eq!(post(&agent, &settings, "http://127.0.0.1:9/v1/servers/290/standing", "{}", "held"), None);
+        assert_eq!((settings.get().token.as_str(), settings.get().expired), ("held", false));
+        // The service refuses the access: signed out, as everywhere else.
+        let (refusing, _) = answering(401, "{}");
+        assert_eq!(post(&agent, &settings, &format!("{refusing}/v1/servers/290/objects/2438/value"), "{}", "held"), None);
+        assert_eq!((settings.get().token.as_str(), settings.get().expired), ("", true));
     }
 }

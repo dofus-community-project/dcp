@@ -382,12 +382,12 @@ impl Journal {
         let about = match (line.kind.as_str(), line.item) {
             ("prix", _) => "Tous les objets".to_owned(),
             ("fond", _) if line.reference == 1 => "1 personnage croisé".to_owned(),
-            ("fond", _) => format!("{} personnages croisés", line.reference),
-            ("heure", _) => format!("{} h de jeu", line.reference.max(1)),
+            ("fond", _) => format!("{} personnages croisés", grouped(line.reference)),
+            ("heure", _) => format!("{} h de jeu", grouped(line.reference.max(1))),
             ("liste" | "question-liste", _) => format!("Catégorie n° {}", line.reference),
-            ("perso-inventaire", _) => format!("Ton inventaire ({} objets)", line.reference),
-            ("perso-banque", _) => format!("Ta banque ({} objets)", line.reference),
-            ("perso-stock", _) => format!("Un stock ({} objets)", line.reference),
+            ("perso-inventaire", _) => format!("Ton inventaire ({} objets)", grouped(line.reference)),
+            ("perso-banque", _) => format!("Ta banque ({} objets)", grouped(line.reference)),
+            ("perso-stock", _) => format!("Un stock ({} objets)", grouped(line.reference)),
             ("perso-fiche", _) => "Tes kamas".to_owned(),
             ("perso-combat", _) => "Un combat".to_owned(),
             ("perso-donjon", _) if line.reference == 1 => "Un donjon (1 combat)".to_owned(),
@@ -395,8 +395,8 @@ impl Journal {
             ("perso-ventes-absence", _) => format!("Ventes en ton absence ({})", line.reference),
             ("perso-annonce-changee" | "perso-annonce-retiree", _) => "Ton annonce".to_owned(),
             ("question-annonces" | "perso-annonces", _) if line.reference == 1 => "Ton annonce".to_owned(),
-            ("perso-annonces", _) => format!("Tes {} annonces", line.reference),
-            ("question-annonces", _) => format!("Tes {} annonces", line.reference),
+            ("perso-annonces", _) => format!("Tes {} annonces", grouped(line.reference)),
+            ("question-annonces", _) => format!("Tes {} annonces", grouped(line.reference)),
             (_, Some(item)) => self.marks.name(item).unwrap_or_else(|| format!("Objet n° {item}")),
             _ => "Objet à l'atelier".to_owned(),
         };
@@ -425,6 +425,20 @@ impl Kept {
         self.lines.push_back(line);
         self.lines.back().expect("just added")
     }
+}
+
+/// A whole number as the window writes them: every digit, in threes held together by thin
+/// spaces that do not break. Never "k" for thousands, which is the kama in the game.
+fn grouped(number: u64) -> String {
+    let digits = number.to_string();
+    let mut said = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at) % 3 == 0 {
+            said.push('\u{202f}');
+        }
+        said.push(digit);
+    }
+    said
 }
 
 fn written(line: &Line) -> String {
@@ -559,7 +573,8 @@ mod tests {
         let number = |field: u8, value: u8| vec![field << 3, value];
         let bytes = |field: u8, content: &[u8]| [vec![field << 3 | 2, content.len() as u8], content.to_vec()].concat();
         let item = [bytes(2, &[number(8, 126), number(2, 40)].concat()), number(4, 99), number(6, 77)].concat();
-        let body = [bytes(2, &bytes(1, &item)), number(3, 2)].concat();
+        let remainder = [vec![4 << 3 | 5], 3.5f32.to_le_bytes().to_vec()].concat();
+        let body = [bytes(2, &[bytes(1, &item), remainder].concat()), number(3, 2)].concat();
         let file = temporary("rune");
         let marks = Marks::default();
         marks.learn_order(HashMap::from([(77, (20, "Anneau".to_owned(), 9))]));
@@ -658,6 +673,14 @@ mod tests {
         assert_eq!((fs::read_to_string(earlier(&file)).expect("earlier file").lines().count(), fs::read_to_string(&file).expect("journal file").lines().count()), (1, 1));
         let _ = fs::remove_file(&file);
         let _ = fs::remove_file(earlier(&file));
+    }
+
+    #[test]
+    fn large_numbers_are_written_whole_in_threes_that_do_not_break() {
+        assert_eq!([0, 7, 999, 1000, 12_345, 1_234_567].map(grouped), ["0", "7", "999", "1\u{202f}000", "12\u{202f}345", "1\u{202f}234\u{202f}567"].map(str::to_owned));
+        let journal = Journal::open(None, Marks::default());
+        journal.background(290, 12_345, 0.0);
+        assert_eq!(journal.latest()[0].about, "12\u{202f}345 personnages croisés");
     }
 
     #[test]

@@ -122,7 +122,9 @@ impl Definitions {
     /// The body of a typed message with nothing left in it but the fields its definition
     /// names, at every depth: what the definitions do not describe is dropped, whatever it
     /// holds, and so is what they describe without a name, which only serves to tell the
-    /// message from another, and what they mark as kept for this machine alone. This is what may leave the machine. The game puts more in some messages than is
+    /// message from another, and what they mark as kept for this machine alone. A field they
+    /// keep only beside some values of another (`only_with`) is dropped beside any other value.
+    /// This is what may leave the machine. The game puts more in some messages than is
     /// described (an item's line can carry text, such as the name of whoever crafted it); a
     /// field only travels once the definitions file names it.
     ///
@@ -135,8 +137,9 @@ impl Definitions {
 
     fn rewrite(&self, shape: &Shape, body: &[u8]) -> Option<Vec<u8>> {
         let mut out = Vec::with_capacity(body.len());
-        for (number, field) in fields(body)? {
-            let Some(rule) = shape.fields.get(number.to_string().as_str()).filter(|rule| rule.name.is_some() && !rule.local) else {
+        let parsed = fields(body)?;
+        for (number, field) in parsed.iter().cloned() {
+            let Some(rule) = shape.fields.get(number.to_string().as_str()).filter(|rule| rule.name.is_some() && !rule.local && applies(rule, &parsed)) else {
                 continue;
             };
             match field {
@@ -170,7 +173,7 @@ impl Definitions {
         let mut kept: BTreeMap<&str, Vec<Value>> = BTreeMap::new();
         let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
         for (number, field) in &parsed {
-            let Some((key, rule)) = shape.fields.get_key_value(number.to_string().as_str()) else {
+            let Some((key, rule)) = shape.fields.get_key_value(number.to_string().as_str()).filter(|(_, rule)| applies(rule, &parsed)) else {
                 if shape.closed {
                     return None;
                 }
@@ -240,6 +243,12 @@ impl Definitions {
             _ => None,
         }
     }
+}
+
+/// Whether a field's rule applies among the fields of its message: always, unless the rule
+/// keeps the field only beside given values of another field.
+fn applies(rule: &FieldRule, parsed: &[(u64, Field<'_>)]) -> bool {
+    rule.only_with.as_ref().map_or(true, |with| parsed.iter().any(|(number, field)| *number == with.field && matches!(field, Field::Varint(value) if with.values.contains(value))))
 }
 
 /// A message without one of its top fields, the rest as it was. For a reading that one use
@@ -349,6 +358,67 @@ mod tests {
         let plain_item = [bytes(2, &[number(8, 126), number(2, 40)].concat()), number(4, 555), number(6, 2438)].concat();
         assert_eq!(kept, [remainder, bytes(4, &bytes(2, &plain_item))].concat());
         assert_eq!(all.recognise(Direction::In, &kept), Some(found));
+    }
+
+    #[test]
+    fn the_level_of_a_pet_or_a_mount_travels_with_its_offer_and_no_other_detail_does() {
+        let all = definitions();
+        // A pet on sale: a bonus, its level (2821: level, kind of item), its experience
+        // (2819: gained, next level), and its look (1175), whose details stay behind. The
+        // game leaves out what is zero, and may one day add a detail: only 1, 2 and 4 leave.
+        let level = [number(8, 2821), bytes(11, &[number(1, 42), number(3, 7), number(4, 18)].concat())].concat();
+        let experience = [number(8, 2819), bytes(11, &[number(1, 5100), number(2, 6200)].concat())].concat();
+        let look = [number(8, 1175), bytes(11, &[number(2, 1), number(4, 9999)].concat())].concat();
+        let bonus = [number(2, 57), number(8, 176)].concat();
+        let offer = [number(1, 9001), bytes(2, &[varint_bytes(480_000), vec![0, 0]].concat()), bytes(4, &bonus), bytes(4, &level), bytes(4, &experience), bytes(4, &look), number(5, 8000)].concat();
+        let body = [number(1, 18), bytes(2, &offer), number(3, 8000)].concat();
+        let found = all.recognise(Direction::In, &body).expect("offers of a pet");
+        let effects = found.content.get("offers").unwrap().list()[0].get("effects").unwrap().list().to_vec();
+        let growth = |at: usize, name: &str| effects[at].get("growth").and_then(|growth| growth.get(name)).and_then(Value::number);
+        assert_eq!((growth(1, "reached"), growth(1, "category"), growth(2, "reached"), growth(2, "next")), (Some(42), Some(18), Some(5100), Some(6200)));
+        assert!(effects[0].get("growth").is_none() && effects[3].get("growth").is_none());
+        let kept = all.described(Direction::In, &body).expect("offers");
+        let plain_level = [number(8, 2821), bytes(11, &[number(1, 42), number(4, 18)].concat())].concat();
+        let plain_offer = [number(1, 9001), bytes(2, &[varint_bytes(480_000), vec![0, 0]].concat()), bytes(4, &bonus), bytes(4, &plain_level), bytes(4, &experience), bytes(4, &number(8, 1175)), number(5, 8000)].concat();
+        assert_eq!(kept, [number(1, 18), bytes(2, &plain_offer), number(3, 8000)].concat());
+        assert_eq!(all.recognise(Direction::In, &kept).map(|found| found.content), Some(found.content));
+        // A detail beside another effect is left out the same way on equipment.
+        let other = |effect: &[u8]| [number(1, 9001), bytes(2, &[varint_bytes(125_000), vec![0, 0]].concat()), bytes(4, effect), number(5, 2438)].concat();
+        let scroll = other(&[number(8, 614), bytes(11, &[number(1, 50), number(2, 3)].concat())].concat());
+        let kept = all.described(Direction::In, &[number(1, 16), bytes(2, &scroll), number(3, 2438)].concat());
+        assert_eq!(kept, Some([number(1, 16), bytes(2, &other(&number(8, 614))), number(3, 2438)].concat()));
+    }
+
+    #[test]
+    fn a_crafting_bench_and_the_crusher_are_not_the_rune_workshop() {
+        let all = definitions();
+        let zero = [vec![0x0d], 0f32.to_le_bytes().to_vec()].concat();
+        // An ingredient put on a crafting bench: a remainder of zero, an item without effects.
+        let ingredient = [number(4, 555), number(5, 3), number(6, 9100)].concat();
+        let on_bench = [zero.clone(), bytes(4, &[number(1, 63), bytes(2, &ingredient)].concat())].concat();
+        assert_eq!(all.recognise(Direction::In, &on_bench), None);
+        // The same item on the crusher: no remainder at all.
+        let item = [bytes(2, &[number(8, 126), number(2, 40)].concat()), number(4, 555), number(6, 2438)].concat();
+        assert_eq!(all.recognise(Direction::In, &bytes(4, &[number(1, 63), bytes(2, &item)].concat())), None);
+        // A rune, put on the rune workshop with a remainder of zero, is.
+        let rune = [bytes(2, &[number(8, 126), number(2, 1)].concat()), number(4, 556), number(5, 1), number(6, 1519)].concat();
+        let placed = all.recognise(Direction::In, &[zero, bytes(4, &[number(1, 63), bytes(2, &rune)].concat())].concat()).expect("rune");
+        assert_eq!(placed.name, "workshop_placed");
+        // What a craft gives: the item made, and nothing of a rune's outcome.
+        let made = [bytes(2, &[number(2, 12), number(8, 118)].concat()), number(4, 557), number(5, 1), number(6, 9200)].concat();
+        assert_eq!(all.recognise(Direction::In, &[bytes(2, &bytes(1, &made)), number(3, 2)].concat()), None);
+        // A rune's outcome tells the item's remainder, even when it is zero, and a code the
+        // definitions do not describe, which stays behind.
+        let remainder = [vec![0x25], 0f32.to_le_bytes().to_vec()].concat();
+        let outcome = [bytes(2, &[bytes(1, &item), number(2, 1), remainder.clone()].concat()), number(3, 2)].concat();
+        let played = all.recognise(Direction::In, &outcome).expect("outcome");
+        assert_eq!((played.name.as_str(), played.reference), ("forge_result", Some(555)));
+        let kept = all.described(Direction::In, &outcome).expect("outcome");
+        assert_eq!(kept, [bytes(2, &[bytes(1, &item), remainder].concat()), number(3, 2)].concat());
+        // What leaves is still the rune workshop's: the service and the journal read it again.
+        assert_eq!(all.recognise(Direction::In, &kept).map(|found| found.name), Some("forge_result".to_owned()));
+        let placed_kept = all.described(Direction::In, &[[vec![0x0d], 0f32.to_le_bytes().to_vec()].concat(), bytes(4, &[number(1, 63), bytes(2, &rune)].concat())].concat()).expect("rune");
+        assert_eq!(all.recognise(Direction::In, &placed_kept).map(|found| found.name), Some("workshop_placed".to_owned()));
     }
 
     #[test]
@@ -474,5 +544,10 @@ mod tests {
         assert!(Definitions::parse("{").is_err());
         let unknown = r#"{"version":1,"game":"x","messages":[{"name":"m","direction":"in","shape":{"$ref":"nowhere"}}]}"#;
         assert!(Definitions::parse(unknown).is_err());
+        let beside = |rule: &str| format!(r#"{{"version":1,"game":"x","messages":[{{"name":"m","direction":"in","shape":{{"fields":{{"8":{{"wire":"varint"}},"9":{{"wire":"bytes"}},"11":{rule}}}}}}}]}}"#);
+        assert!(Definitions::parse(&beside(r#"{"wire":"varint","as":"a","only_with":{"field":8,"values":[1]}}"#)).is_ok());
+        for wrong in [r#"{"wire":"varint","only_with":{"field":9,"values":[1]}}"#, r#"{"wire":"varint","only_with":{"field":7,"values":[1]}}"#, r#"{"wire":"varint","only_with":{"field":8,"values":[]}}"#, r#"{"wire":"varint","min":1,"only_with":{"field":8,"values":[1]}}"#] {
+            assert!(Definitions::parse(&beside(wrong)).is_err(), "{wrong}");
+        }
     }
 }

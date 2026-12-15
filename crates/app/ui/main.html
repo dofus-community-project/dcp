@@ -131,6 +131,7 @@
   .tools h1 { font-size: 16px; font-weight: 600; margin: 0; }
   .tools .lead { margin: 0 2px 10px; font-size: 12.5px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
   .tools .same { margin: 12px 2px 0; }
+  .tools .route { margin: 0 2px 10px; padding: 9px 11px; border-radius: 10px; font-size: 12px; color: var(--soft); line-height: 1.5; background: rgba(255, 255, 255, .03); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07); text-wrap: pretty; }
   .why .needs { list-style: none; margin: 6px 0 0; padding: 0; font-size: 12px; color: var(--soft); line-height: 1.55; }
   .why .needs li { display: flex; gap: 7px; }
   .why .needs li::before { content: "+"; color: var(--mint); font-weight: 600; }
@@ -315,8 +316,17 @@
   .today .nothing { padding: 12px 0; font-size: 12.5px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
   .earned { margin-top: 12px; }
   .soft h2 { margin-top: 14px; } .soft .foot { margin-top: 10px; }
-  .earned .since { margin-left: auto; font-size: 11.5px; color: var(--lime); font-weight: 600; white-space: nowrap; }
-  .earned .line .since { color: var(--lime); }
+  /* The points card: the points, what they are, what they give. The sign sits beside the
+     number, at its height; the words go under it and are never squeezed beside it. */
+  .earned .line { align-items: start; gap: 12px; }
+  .earned .line .sign { width: 24px; height: 24px; margin-top: 1px; align-self: start; }
+  .earned .line > div { min-width: 0; display: grid; gap: 3px; }
+  .earned .line b { font-size: 26px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .earned .gives { margin-top: 11px; padding-top: 10px; border-top: 1px solid rgba(255, 201, 77, .16); }
+  .earned .rule { margin-top: 0; font-size: 12px; color: var(--soft); }
+  .earned .rule b { color: var(--mint); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .earned .soon { margin-top: 3px; line-height: 1.5; text-wrap: pretty; }
+  .today .said, .lines .pts, .item.go .count, .status .server { font-variant-numeric: tabular-nums; }
 
   /* What is shared: the kinds of line, then the families. */
   .kinds { display: flex; gap: 6px; margin: 10px 2px 0; flex-wrap: wrap; }
@@ -512,9 +522,11 @@
   <div class="today" id="today"></div>
 
   <div class="earned" id="earned" hidden>
-    <div class="line"><svg class="sign"><use href="#sign"/></svg><b id="kept">0</b><span>points gagnés en partageant</span><span class="since" id="since" hidden></span></div>
-    <div class="rule" id="access"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4.5 13.5h6L9.5 22l10-12.5h-6.2z"/></svg><span id="credit">5</span> accès temps réel sur le site · 10 points = 1 accès</div>
-    <div class="soon" id="always">En jeu, les prix au-dessus de ton HDV sont toujours en temps réel.</div>
+    <div class="line"><svg class="sign" aria-hidden="true"><use href="#sign"/></svg><div><b id="kept">0</b><span>points gagnés en partageant</span></div></div>
+    <div class="gives" id="access">
+      <div class="rule"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4.5 13.5h6L9.5 22l10-12.5h-6.2z"/></svg><b id="credit">0</b> accès temps réel sur le site</div>
+      <div class="soon" id="always">10 points = 1 accès. En jeu, les prix au-dessus de ton HDV sont toujours en temps réel.</div>
+    </div>
   </div>
 
   <div class="foot">
@@ -532,13 +544,13 @@
 
 <section class="view tools" id="tools" tabindex="-1" hidden>
   <div class="top"><button class="back" id="tools-back" title="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Mon commerce</h1></div>
-  <p class="lead">Quatre outils pour toi seul, qui arrivent sur le site. Chacun a besoin que DCP écoute un peu plus de ton jeu : le « ? » dit quoi.</p>
-  <p class="not-yet">Ces outils ne sont pas encore sur le site. Ce que tu laisses allumé est écouté dès maintenant et gardé sur ton PC, pas ailleurs : 5 000 notes au plus, les plus anciennes effacées d'abord. Ça ne partira vers ton compte que le jour où le site saura le recevoir, et toi seul le verras. Tu le liras alors dans le journal, marqué « pour toi ». Éteindre un outil efface ce qu'il avait gardé.</p>
+  <p class="lead">Quatre outils pour toi seul, sur le site, dans « Mon commerce » (bêta). Chacun a besoin que DCP écoute un peu plus de ton jeu : le « ? » dit quoi.</p>
+  <p class="route">Ce que tes outils notent est gardé sur ton PC, 5 000 notes au plus (les plus anciennes effacées d'abord). Compte connecté, ça part sur ton compte peu après, puis s'efface de ton PC ; sans compte, ça attend sur ton PC. Sur le site, toi seul le vois, dans « Mon commerce », et tu peux l'y effacer. Chaque envoi est dans le journal, marqué « pour toi ».</p>
   <div id="tool-list"></div>
   <ul class="does same">
     <li class="yes">Même écoute passive : rien n'est envoyé au jeu, rien n'y est modifié.</li>
     <li class="yes">Pour toi seul : rien n'en va dans les prix partagés, et ça ne rapporte pas de points.</li>
-    <li class="no">Éteint, rien de tout ça n'est retenu.</li>
+    <li class="no">Éteint, plus rien n'est noté, et ce que l'outil gardait encore sur ton PC est effacé. Ce qui est déjà sur ton compte y reste, tant que tu ne l'effaces pas sur le site.</li>
   </ul>
 </section>
 
@@ -584,7 +596,7 @@
   <div class="heard" id="heard-list">
     <div class="group" data-for="overlay_market share_market">
       <span class="for">Pour l'HDV<i class="of" data-of="hdv"></i></span><span class="state"></span>
-      <ul><li>les annonces d'un objet que tu ouvres : prix et jets</li><li>son cours des ventes, la liste d'une catégorie</li><li>les prix moyens du jour</li><li>tes annonces et tes objets, pour comparer les tiens</li></ul>
+      <ul><li>les annonces d'un objet que tu ouvres : prix et jets</li><li>le niveau et l'expérience d'un familier ou d'une monture, avec son annonce</li><li>son cours des ventes, la liste d'une catégorie</li><li>les prix moyens du jour</li><li>tes annonces et tes objets, pour comparer les tiens</li></ul>
     </div>
     <div class="group" data-for="overlay_forge share_forge">
       <span class="for">Pour la forgemagie<i class="of" data-of="metiers"></i></span><span class="state"></span>
@@ -711,8 +723,20 @@
   const replay = (node, name) => { if (still()) return; node.classList.remove(name); void node.getBoundingClientRect(); node.classList.add(name); };
   // Words that change in place: written, and settled in when they are no longer the same.
   const say = (node, text) => { if (node.textContent === text) return false; node.textContent = text; replay(node, "told"); return true; };
-  const count = (number) => number.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-  const some = (number, one, many) => `${count(number)} ${number > 1 ? many : one}`;
+  // How numbers are written, everywhere in the window. Never "k" for thousands (K is the kama
+  // in the game): every digit under a million, grouped by thin spaces that do not break;
+  // "M" and "Md" above, with two decimals, cut and never rounded up. Points keep their tenth
+  // only under a hundred, where it weighs something: 9,9 but 4 125, and 1,23 M.
+  const NARROW = "\u202f", JOINED = "\u00a0";
+  const grouped = (number, decimals) => number.toLocaleString("fr-FR", { minimumFractionDigits: 0, maximumFractionDigits: decimals }).replace(/\s/g, NARROW);
+  const cut = (number, decimals) => Math.floor(number * 10 ** decimals + 1e-6) / 10 ** decimals;
+  function count(number, tenths) {
+    if (number >= 1e9) return grouped(cut(number / 1e9, 2), 2) + JOINED + "Md";
+    if (number >= 1e6) return grouped(cut(number / 1e6, 2), 2) + JOINED + "M";
+    return tenths && number < 100 ? grouped(cut(number, 1), 1) : grouped(Math.floor(number + 1e-6), 0);
+  }
+  const points = (number) => count(number, true);
+  const some = (number, one, many) => `${count(number)}${JOINED}${number > 1 ? many : one}`;
 
   // The pictograms, drawn on a grid of 24 like the site's.
   const ICONS = {
@@ -781,13 +805,14 @@
     { name: "overlay_market", family: "hdv", kind: "game", title: "Les prix au-dessus de ton HDV", what: "Les prix des autres joueurs, sur l'objet que tu regardes.", why: `
       <div class="demo bar"><span class="l">Le moins cher</span><b class="lime">2,39 M</b><i></i><span class="l">Beau jet dès</span><b>3,12 M</b></div>
       <p>Tu ouvres un objet à l'HDV : une barre s'affiche au-dessus de la fenêtre. Le moins cher du moment, le prix des bons et des beaux jets, les ventes par jour.</p>
-      <p>La barre est dans une fenêtre à part, par-dessus le jeu. Le jeu n'est pas modifié.</p>` },
+      <p>La barre est dans une fenêtre à part, par-dessus le jeu. Le jeu n'est pas modifié.</p>
+      <p>Pour l'afficher, le logiciel pose ses questions au site avec l'accès de ton compte : ce que vaut l'objet ouvert, quels prix sont à relever dans la liste ouverte, ce que valent tes exemplaires, où en sont tes annonces. Le site répond et n'en garde rien.</p>` },
     { name: "share_market", family: "hdv", kind: "shared", title: "Les prix que je vois à l'HDV", what: "Ils mettent le site à jour pour les autres joueurs.", why: `
-      <p>Quand tu ouvres un objet, une catégorie ou un cours des ventes, le logiciel partage ce que ton jeu vient de recevoir : des prix, des jets, des ventes. Quand ça apporte du nouveau, tu gagnes des points.</p>
+      <p>Quand tu ouvres un objet, une catégorie ou un cours des ventes, le logiciel partage ce que ton jeu vient de recevoir : des prix, des jets, des ventes, et pour un familier ou une monture son niveau et son expérience. Quand ça apporte du nouveau, tu gagnes des points.</p>
       <p>Avec les prix ne partent jamais : ta discussion, le nom de ton personnage, tes identifiants.</p>
       <p>Éteint : tu ne partages plus rien de l'HDV et tu ne gagnes plus de points avec.</p>` },
     // Not a switch but a door: the player's own tools have their own view (see TOOLS).
-    { door: "tools", family: "hdv", kind: "own", title: "Mon commerce", what: "Quatre outils pour suivre tes achats et tes ventes, à venir sur le site. Allumés, ils gardent déjà leurs notes sur ton PC." },
+    { door: "tools", family: "hdv", kind: "own", state: "bêta", title: "Mon commerce", what: "Quatre outils pour suivre tes achats et tes ventes sur le site. Ce qu'ils notent part sur ton compte, pour toi seul." },
     { name: "share_background", family: "serveurs", kind: "shared", title: "La collecte de fond", what: "Les personnages que ton jeu croise, pour compter les joueurs. 5 points par heure de jeu.", why: `
       <p>Pendant que tu joues, ton jeu reçoit les personnages présents sur ta carte. Le logiciel en retient le niveau et la classe : c'est ce qui permet au site de dire combien de joueurs a un serveur, de quelles classes, de quels niveaux.</p>
       <p>Ce qui part, toutes les 10 minutes : ton serveur, tes minutes de jeu, et pour chaque personnage croisé son niveau, sa classe et un code qui évite de le compter deux fois. Jamais son nom, sa guilde, ni ce qu'il dit.</p>
@@ -808,7 +833,7 @@
       <p>C'est une bêta : sur les petits objets, les % sont encore approximatifs.</p>` },
     { name: "share_forge", family: "metiers", kind: "shared", title: "Mes résultats de forgemagie", what: "Pour que les % soient justes pour tout le monde.", why: `
       <p>Pour chaque rune jouée : l'objet, la rune, si elle est passée, ce que l'objet a perdu. Rattachés à ton compte pour tes points, jamais affichés avec ton adresse.</p>
-      <p>Ton historique complet reste aussi sur ton PC.</p>` },
+      <p>Ton historique reste aussi sur ton PC, sans partir : tes 20 000 dernières runes.</p>` },
   ];
 
   // The software's own switches: its place is the "Le logiciel" view.
@@ -865,7 +890,7 @@
   // The setup shows the same lines, and with them what the software does at Windows' start.
   byId("wz-list").innerHTML = [...FEATURES, SOFTWARE[0]].map((feature) => item(feature, true)).join("");
   byId("soft-list").innerHTML = SOFTWARE.map((feature) => item(feature)).join("");
-  byId("tool-list").innerHTML = TOOLS.map((tool) => item({ ...tool, state: "bientôt", ask: "Ce que ça écoute en plus",
+  byId("tool-list").innerHTML = TOOLS.map((tool) => item({ ...tool, state: "bêta", ask: "Ce que ça écoute en plus",
     why: (tool.note ? `<p>${tool.note}</p>` : `<div class="label">Écouté en plus, pour cet outil</div>${listed(tool.needs, "")}`) + (tool.later.length ? `<div class="label">Pas encore écouté</div>${listed(tool.later, " later")}` : "") })).join("");
   byId("kinds").innerHTML = Object.entries(KINDS).map(([key, kind]) => `<button data-kind="${key}" aria-expanded="false" aria-controls="kind-said">${key === "shared" ? kind.mark : ""}${kind.label}</button>`).join("");
   for (const button of byId("kinds").children) {
@@ -1025,7 +1050,7 @@
   }
 
   // The state of the listening: said on the home, and explained before anything is installed.
-  let lastShared = null, since = null;
+  let lastShared = null;
   const LEAD = "DCP fait une écoute passive du réseau de ton PC. Il n'y retient que quelques messages précis de Dofus, ceux de cette liste. Le reste est ignoré.";
   function showReading(now) {
     if (!now.known) return;
@@ -1054,9 +1079,11 @@
     if (!before || before.connected !== now.connected) showToday();
     showWelcome();
     // Points just earned: the mark and the count react, once.
-    if (lastShared != null && now.shared > lastShared) { bump(); replay(byId("kept"), "up"); }
+    // (Not when the count has only just become known: that is no gain.)
+    if (lastShared != null && now.shared != null && now.shared > lastShared) { bump(); replay(byId("kept"), "up"); }
     lastShared = now.shared;
-    byId("kept").textContent = count(now.shared);
+    byId("kept").textContent = now.shared == null ? "…" : points(now.shared);
+    byId("kept").title = now.shared == null ? "" : `${grouped(now.shared, 1)} points`;
     showEarned();
     asks();
   }
@@ -1076,11 +1103,6 @@
     const known = signedIn && reading && reading.access != null;
     byId("access").hidden = byId("always").hidden = !known;
     if (known) say(byId("credit"), count(reading.access));
-    // What came in since the software was started, counted from the first count seen.
-    if (reading && since == null) since = reading.shared;
-    const more = reading ? Math.round((reading.shared - since) * 10) / 10 : 0;
-    byId("since").hidden = !(more > 0);
-    say(byId("since"), `+${count(more)} depuis le lancement`);
   }
   listen("reading", ({ payload }) => showReading(payload));
   invoke("reading").then(showReading);
@@ -1132,7 +1154,7 @@
   }
   function showAccount(account) {
     const state = account.code ? "waiting" : account.email ? "in" : "out";
-    if (signedIn !== (state === "in")) since = null; // the count changes hands: local, or the account's
+    if (signedIn !== (state === "in")) lastShared = null; // the count changes hands: this machine's, or the account's
     signedIn = state === "in";
     byId("account").hidden = false;
     for (const part of byId("account").querySelectorAll("[data-state]")) part.hidden = part.dataset.state !== state;
@@ -1317,7 +1339,7 @@
     // On the right: what the line earned, or that it is a question and not something shared.
     const side = document.createElement("span");
     side.className = sent.question || sent.personal ? "tag" : "pts";
-    side.textContent = sent.question ? "question" : sent.personal ? "pour toi" : sent.points ? "+" + count(sent.points) : "";
+    side.textContent = sent.question ? "question" : sent.personal ? "pour toi" : sent.points ? "+" + points(sent.points) : "";
     row.append(side);
     row.append(kind);
     return row;

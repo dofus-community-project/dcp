@@ -149,7 +149,8 @@ impl Workshop {
 
     /// Something was put on a bench. Returns the kind of item whose template is needed, if any.
     pub fn placed(&mut self, content: &Value) -> Option<u64> {
-        // Without a remainder this is not the rune workshop (the crusher places items the same way).
+        // Without a remainder this is not the rune workshop (the crusher places items the same
+        // way). The definitions already leave such a message out; this holds whatever comes.
         let remainder = content.get("remainder")?.float()?;
         let item = read_item(content.get("slot")?.get("item")?, Some(remainder))?;
         self.last_placed = Some(item.clone());

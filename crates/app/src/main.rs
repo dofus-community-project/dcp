@@ -15,6 +15,7 @@ mod debug;
 mod desktop;
 mod fights;
 mod game;
+mod history;
 mod journal;
 mod marks;
 mod owners;
@@ -92,8 +93,10 @@ struct Reading {
     signed: bool,
     /// The first-launch setup is not over: whatever the game does, nothing is listened to.
     welcoming: bool,
-    /// Points earned by sharing, ever (see `tally`).
-    shared: f64,
+    /// Points earned by sharing, ever: the account's own count, or this machine's (see
+    /// `tally`) without an account. Not known while an account is signed in and the service
+    /// has not said yet what it holds: this machine's count is not the account's.
+    shared: Option<f64>,
     /// Items whose prices of the moment the account can still open on the site, as the
     /// service counts them. Unknown without an account.
     access: Option<u64>,
@@ -170,23 +173,33 @@ struct Counted {
     tenths: AtomicU64,
     /// What the account can still open on the site; `UNKNOWN` without an account.
     access: AtomicU64,
+    /// The count is the one the service holds for the account, not this machine's own.
+    of_account: std::sync::atomic::AtomicBool,
+}
+
+/// The points to show. Signed in, only the account's own count is: this machine's count is
+/// another number, and showing it until the service answers would make the account's count
+/// look like points just earned when it takes its place.
+fn points_shown(signed: bool, of_account: bool, tenths: u64) -> Option<f64> {
+    (of_account || !signed).then_some(tenths as f64 / 10.0)
 }
 
 const UNKNOWN: u64 = u64::MAX;
 
 impl Default for Counted {
     fn default() -> Self {
-        Self { tenths: AtomicU64::new(0), access: AtomicU64::new(UNKNOWN) }
+        Self { tenths: AtomicU64::new(0), access: AtomicU64::new(UNKNOWN), of_account: std::sync::atomic::AtomicBool::new(false) }
     }
 }
 
 /// Tells the windows the state of the reading, with the latest counts, when either changed.
 fn publish(app: &AppHandle, reading: &Reading) {
     let counted = app.state::<Counted>();
+    let signed = !app.state::<settings::Shared>().get().token.is_empty();
     let reading = &Reading {
-        shared: counted.tenths.load(Ordering::Relaxed) as f64 / 10.0,
+        shared: points_shown(signed, counted.of_account.load(Ordering::Relaxed), counted.tenths.load(Ordering::Relaxed)),
         access: Some(counted.access.load(Ordering::Relaxed)).filter(|left| *left != UNKNOWN),
-        signed: !app.state::<settings::Shared>().get().token.is_empty(),
+        signed,
         welcoming: app.state::<settings::Shared>().get().welcoming,
         ..reading.clone()
     };
@@ -1004,6 +1017,7 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
         let counted = windows.state::<Counted>();
         counted.tenths.store(account.map_or(earned.tenths(), |account| (account.points * 10.0).round() as u64), Ordering::Relaxed);
         counted.access.store(account.and_then(|account| account.access).unwrap_or(UNKNOWN), Ordering::Relaxed);
+        counted.of_account.store(account.is_some(), Ordering::Relaxed);
         // The windows are told at once, game or no game, once the reading has a state to tell.
         let latest = windows.state::<Latest>().0.lock().expect("latest reading").clone();
         if latest.known {
@@ -1015,6 +1029,8 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
     // inventory or listings.
     let mut clients: HashMap<(std::net::Ipv4Addr, u16), Client> = HashMap::new();
     let sources = personal::Sources::open(settings::folder().map(|folder| folder.join("source.salt")));
+    // The player's own record of the rune workshop, on this machine alone.
+    let history = history::History::open(settings::folder());
     // Where what is said to a game that is not in front goes instead of the overlay's own state.
     let (marks_aside, interest_aside) = (marks::Marks::default(), Interest::default());
     let workshop_aside = Mutex::new(workshop::Workshop::new(forge::Effects::parse(forge::BUNDLED_EFFECTS).expect("bundled effects are valid")));
@@ -1217,7 +1233,7 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                     let mut bench = bench_of.lock().expect("workshop");
                     let needed = if found.name == "forge_result" {
                         let (click, needed) = bench.played(&found.content, record.unix_ms as f64 / 1000.0, server);
-                        click.iter().filter(|_| !replaying && shown).for_each(contribute::keep_click);
+                        click.iter().filter(|_| !replaying && shown).for_each(|click| history.rune(click));
                         note(personal::RUNE, found.reference.unwrap_or(0), described(body));
                         // A rune was played: the overlay shows what sharing its outcome earns.
                         if click.is_some() && shown {
@@ -1232,7 +1248,7 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                     // it, beside the history worked out from it.
                     if !replaying {
                         if let Some(plain) = described(body) {
-                            contribute::keep_workshop(&found.name, record.unix_ms, server, &plain);
+                            history.workshop(&found.name, record.unix_ms, server, &plain);
                         }
                     }
                     if shown {
@@ -1500,6 +1516,19 @@ mod tests {
         // The connection that has just spoken is never let go on the word of a list that
         // may be a moment behind.
         assert!(settle(&mut clients, Some(&[]), keys[0], 5555).len() == 6 && clients.contains_key(&keys[0]));
+    }
+
+    #[test]
+    fn this_machines_count_is_never_shown_as_the_accounts() {
+        // Signed in, at the start: this machine has counted 1 652,5, the account holds
+        // 4 125,1 and the service has not answered yet. Nothing is shown, so that the
+        // account's count does not arrive looking like 2 472,6 points just earned.
+        assert_eq!(points_shown(true, false, 16_525), None);
+        assert_eq!(points_shown(true, true, 41_251), Some(4125.1));
+        // Without an account this machine's count is the only one there is.
+        assert_eq!(points_shown(false, false, 16_525), Some(1652.5));
+        // Just signed out: the last answer was about the account, the next one is not.
+        assert_eq!(points_shown(false, false, 0), Some(0.0));
     }
 
     #[test]

@@ -3,6 +3,51 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.3.1
+
+- Accueil, carte des points : « +N depuis le lancement » disparaît. Ce chiffre était faux : au
+  démarrage, la fenêtre affichait d'abord le compte de ce PC, puis celui de ton compte, et
+  prenait l'écart pour des points gagnés. Tant que le site n'a pas dit ce que ton compte
+  contient, la carte affiche « … » au lieu d'un nombre qui n'est pas le tien.
+- La carte est remise d'aplomb : le nombre, ce que c'est en dessous, puis ce que ça donne (tes
+  accès temps réel). Plus de texte serré sur trois lignes.
+- Les grands nombres s'écrivent partout de la même façon : tous les chiffres sous le million,
+  groupés par trois (4 125, 123 456), puis « M » et « Md » (1,23 M). Jamais de « k ». Les points
+  ne gardent leur dixième qu'en dessous de 100.
+- « Mon commerce » est sur le site, en bêta : https://dofus-community-project.com/mon-commerce.
+  La 0.3.0 disait le contraire de ce qu'elle faisait : que ce que tes outils notent restait sur
+  ton PC, « pas ailleurs », tant que le site ne savait pas le recevoir. Le site le reçoit depuis
+  le 12 décembre : avec un compte connecté et un outil allumé, tes notes partaient déjà sur ton
+  compte. La fenêtre et le README disent maintenant ce qui se passe : gardé sur ton PC (5 000
+  notes au plus), envoyé sur ton compte peu après quand il est connecté, puis effacé de ton PC ;
+  sans compte, ça attend sur ton PC. Sur le site, toi seul le vois, dans « Mon commerce », et tu
+  peux l'y effacer. Les quatre outils portent « bêta » au lieu de « bientôt ». Ce que le logiciel
+  écoute et envoie pour eux ne change pas.
+- Les questions pour l'affichage en jeu partent toutes avec l'accès de ton compte. Trois
+  partaient sans lui : où en sont tes annonces (onglet Vente), ce que valent tes exemplaires, et
+  quels prix sont à relever dans la liste ouverte. Les deux premières donnent le prix le plus bas
+  du moment, que le site va réserver aux joueurs connectés. Le site sait donc qui les pose, comme
+  pour ce que vaut l'objet ouvert. Un accès refusé te déconnecte, comme partout ailleurs. Le
+  README et le « ? » de « Les prix au-dessus de ton HDV » le disent.
+- Ce qui est écouté et partagé en plus : le niveau et l'expérience d'un familier ou d'une monture,
+  avec son annonce. Le site suit ces objets niveau par niveau ; jusqu'ici il devinait le niveau à
+  partir des bonus, parce que le jeu le range dans un champ que le logiciel ne gardait pas. De ce
+  champ ne partent que le niveau et l'expérience : ce qu'il porte pour d'autres effets (l'apparence
+  d'un Dofus, par exemple) reste de côté. Ajouté à « Voir ce qui est écouté » et au README.
+- Forgemagie : « l'objet posé à l'atelier » et « le résultat de chaque rune » ne reconnaissent plus
+  que l'atelier de forgemagie. Un ingrédient posé sur un autre établi et le résultat d'un craft
+  étaient pris pour de la forgemagie : ils partaient avec tes résultats de forgemagie, comptaient
+  dans le suivi de forgemagie de « Mon commerce », et faisaient demander au site les lignes de
+  chaque sorte d'ingrédient. Sur un enregistrement de jeu : 144 ingrédients et 2 crafts reconnus
+  avant, plus aucun ; sur une séance de forgemagie de 23 runes, rien ne change. Un objet posé au
+  concasseur n'est plus reconnu non plus.
+- Ton historique de forgemagie, sur ton PC, a une limite : `workshop.jsonl` garde les 40 000
+  derniers messages de l'atelier, `forge.jsonl` tes 20 000 dernières runes, les plus anciens
+  effacés d'abord. Ils grossissaient sans fin et manquaient au tableau de ce qui reste sur ton
+  PC, dans le README. Ils s'écrivent à part, sans jamais faire attendre l'écoute du jeu. À la
+  première ouverture, ce que les versions d'avant y avaient écrit pour tes crafts (ingrédients posés sur un
+  établi, objets fabriqués, objets posés au concasseur) en est retiré ; tes runes restent.
+
 ## 0.3.0
 
 - La fenêtre est rangée en quatre endroits, toujours en bas : Accueil, Allumé, Journal, Logiciel.

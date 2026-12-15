@@ -139,6 +139,18 @@ pub struct FieldRule {
     /// For bytes: text of a given form.
     #[serde(default)]
     pub text: Option<Text>,
+    /// Kept only beside a given value of another field of the same message: anywhere else the
+    /// field is taken as not described. The game uses one field for the details of several
+    /// kinds of effect; this keeps the details of some kinds and none of the others.
+    #[serde(default)]
+    pub only_with: Option<OnlyWith>,
+}
+
+/// The field, a varint of the same message, and the values it must hold.
+#[derive(Debug, Deserialize)]
+pub struct OnlyWith {
+    pub field: u64,
+    pub values: Vec<u64>,
 }
 
 impl Definitions {
@@ -170,6 +182,12 @@ impl Definitions {
                 let payloads = usize::from(rule.message.is_some()) + usize::from(rule.packed.is_some()) + usize::from(rule.text.is_some());
                 if payloads > 1 || (payloads == 1 && rule.wire != Wire::Bytes) {
                     return Err(format!("field {number}: one content rule at most, on bytes only"));
+                }
+                if let Some(with) = &rule.only_with {
+                    let beside = shape.fields.get(&with.field.to_string());
+                    if rule.min > 0 || with.values.is_empty() || !beside.is_some_and(|beside| beside.wire == Wire::Varint && beside.only_with.is_none()) {
+                        return Err(format!("field {number}: kept beside field {}, which must be a varint of the same message, with values, and the field itself optional", with.field));
+                    }
                 }
                 if let Some(inner) = &rule.message {
                     walk(all, inner, depth + 1)?;

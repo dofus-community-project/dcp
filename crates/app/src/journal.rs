@@ -3,7 +3,7 @@
 //! Every request that says something about the player's game ends up here, at the moment it
 //! leaves: the readings shared with the price service, and the questions asked to it for the
 //! in-game display. The window shows the last lines as they come; a plain-text file next to
-//! the settings keeps them all, one per line:
+//! the settings keeps them, one per line:
 //!
 //! ```text
 //! 1797080072 lots 6773 server 290 36 bytes
@@ -13,6 +13,15 @@
 //!
 //! time (seconds since 1970), kind, what it is about, game server, size of what was sent, and
 //! the kind of item when the line is about one particular item.
+//!
+//! The file does not grow for ever. It holds thirty days of lines; then it is put aside under
+//! the name of the earlier file, in place of the one that was there, and a new one is begun.
+//! So what is kept on this machine is between thirty and sixty days, in two files, and never
+//! more than twice `FILE_AT_MOST`. Putting a file aside is a change of name: nothing is read
+//! or written again, whatever its size. Nothing here is done by the thread that reads the
+//! game: the lines are written by the threads that send them. A file that cannot be written
+//! or put aside (held by another program, a full disk) loses lines of the file and nothing
+//! else: the window still shows them, and the next write tries again.
 
 use std::collections::{HashMap, VecDeque};
 use std::fs;
@@ -32,6 +41,17 @@ use crate::marks::Marks;
 const KEPT: usize = 200;
 /// How much of the end of the file is read back when the application starts.
 const TAIL: u64 = 32 * 1024;
+/// How far back what left is counted for the window's "today": a day on the player's clock,
+/// with room for a change of hour.
+const DAY: f64 = 26.0 * 3600.0;
+/// How much of the end of the file is read back at most to count that day.
+const DAY_AT_MOST: u64 = 8 * 1024 * 1024;
+/// How long a file of the journal is written to before it is put aside for a new one.
+const FILE_LASTS: f64 = 30.0 * 86_400.0;
+/// And how large it may get before that, whatever its age: far more than thirty days of play.
+const FILE_AT_MOST: u64 = 16 * 1024 * 1024;
+/// A file that could not be put aside is tried again after this long, not at every line.
+const TRY_AGAIN: std::time::Duration = std::time::Duration::from_secs(600);
 
 /// A question asked to the price service for the in-game display. Nothing of it is kept there.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -88,6 +108,8 @@ fn label(kind: &str) -> Option<&'static str> {
         "perso-fiche" => "pour tes outils : ton total",
         "perso-atelier" => "pour tes outils : posé à l'atelier",
         "perso-rune" => "pour tes outils : la rune et son résultat",
+        "perso-combat" => "sur ton compte : toi seul le vois",
+        "perso-donjon" => "sur ton compte, en un seul morceau : toi seul le vois",
         // The window writes "question" in front of these.
         "question-valeur" => "pour l'affichage en jeu : ce qu'il vaut",
         "question-lignes" => "pour l'affichage en jeu : ses lignes",
@@ -119,6 +141,8 @@ struct Line {
 pub struct Shown {
     id: u64,
     at: f64,
+    /// The kind of line, as the file names it: the window files the line under its family.
+    kind: String,
     /// The item's name, or what stands for it.
     about: String,
     label: &'static str,
@@ -129,10 +153,26 @@ pub struct Shown {
     points: Option<f64>,
 }
 
+/// What left since a given moment, for one kind of line.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct Count {
+    /// How many lines.
+    lines: u64,
+    /// The sum of what each line counts: characters met, fights of a dungeon.
+    total: u64,
+}
+
 #[derive(Default)]
 struct Kept {
     lines: VecDeque<Line>,
     next: u64,
+    /// Every line of the last day, reduced to what is counted: when, kind, what it counts.
+    day: VecDeque<(f64, String, u64)>,
+    /// When the first line of the file being written was written, and the size of that file.
+    began: Option<f64>,
+    bytes: u64,
+    /// When putting the file aside last failed.
+    failed: Option<std::time::Instant>,
 }
 
 #[derive(Clone)]
@@ -149,8 +189,17 @@ impl Journal {
     pub fn open(file: Option<PathBuf>, marks: Marks) -> Self {
         let definitions = Arc::new(Definitions::parse(BUNDLED).expect("bundled definitions are valid"));
         let mut kept = Kept::default();
-        for line in file.as_ref().map(tail).unwrap_or_default().lines().filter_map(parse) {
+        // The file may have been begun a moment ago: the end of the earlier one comes first.
+        let files: Vec<PathBuf> = file.iter().flat_map(|file| [earlier(file), file.clone()]).collect();
+        for line in files.iter().flat_map(|file| recent(file, now() - DAY)) {
+            kept.day.push_back((line.at, line.kind, line.reference));
+        }
+        for line in files.iter().map(tail).collect::<String>().lines().filter_map(parse) {
             kept.push(line);
+        }
+        if let Some(file) = &file {
+            kept.began = first(file);
+            kept.bytes = fs::metadata(file).map_or(0, |known| known.len());
         }
         Self { kept: Arc::new(Mutex::new(kept)), file, marks, definitions, app: Arc::default() }
     }
@@ -215,6 +264,14 @@ impl Journal {
         self.add(lines);
     }
 
+    /// A fight, or a whole passage through a dungeon holding `fights` of them, has just been
+    /// sent to the player's account (see `fights`). `server` is 0 when it was not recognised.
+    pub fn fights(&self, server: u32, run: bool, fights: u32, bytes: usize) {
+        let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
+        let kind = if run { "perso-donjon" } else { "perso-combat" };
+        self.add(vec![Line { id: 0, at, kind: kind.to_owned(), reference: u64::from(fights), server, bytes, item: None, points: None }]);
+    }
+
     /// A question has just been asked. `reference` is the item or the category it is about,
     /// or how many of the player's listings it holds; `bytes` the size of what was sent.
     pub fn asked(&self, question: Question, server: u32, reference: u64, bytes: usize) {
@@ -234,6 +291,18 @@ impl Journal {
         kept.lines.iter().rev().map(|line| self.shown(line)).collect()
     }
 
+    /// What left since `from` (seconds since 1970, at most a day back), by kind of line.
+    pub fn since(&self, from: f64) -> HashMap<String, Count> {
+        let kept = self.kept.lock().expect("journal");
+        let mut counts: HashMap<String, Count> = HashMap::new();
+        for (_, kind, counted) in kept.day.iter().filter(|(at, ..)| *at >= from) {
+            let count = counts.entry(kind.clone()).or_default();
+            count.lines += 1;
+            count.total += counted;
+        }
+        counts
+    }
+
     /// The file, created if nothing was ever written, so that it can always be opened.
     pub fn file(&self) -> Option<PathBuf> {
         let file = self.file.clone()?;
@@ -246,16 +315,47 @@ impl Journal {
         Some(file)
     }
 
+    /// The file the lines went to before the one being written, if there was one.
+    pub fn earlier_file(&self) -> Option<PathBuf> {
+        self.file.as_ref().map(earlier).filter(|file| file.exists())
+    }
+
+    /// Puts the file aside when it has lasted long enough, or grown too large: it takes the
+    /// place of the earlier file, and the next line begins a new one.
+    fn turn(&self, kept: &mut Kept) {
+        let Some(file) = &self.file else {
+            return;
+        };
+        let due = kept.began.is_some_and(|began| now() - began > FILE_LASTS) || kept.bytes > FILE_AT_MOST;
+        if !due || kept.failed.is_some_and(|at| at.elapsed() < TRY_AGAIN) {
+            return;
+        }
+        if fs::rename(file, earlier(file)).is_ok() {
+            (kept.began, kept.bytes, kept.failed) = (None, 0, None);
+        } else {
+            kept.failed = Some(std::time::Instant::now());
+        }
+    }
+
     fn add(&self, lines: Vec<Line>) {
         if lines.is_empty() {
             return;
         }
-        if let Some(mut file) = self.file().and_then(|file| fs::OpenOptions::new().append(true).open(file).ok()) {
-            let text: String = lines.iter().map(written).collect();
-            let _ = file.write_all(text.as_bytes());
-        }
         let added: Vec<Shown> = {
             let mut kept = self.kept.lock().expect("journal");
+            self.turn(&mut kept);
+            if let Some(mut file) = self.file().and_then(|file| fs::OpenOptions::new().append(true).open(file).ok()) {
+                let text: String = lines.iter().map(written).collect();
+                if file.write_all(text.as_bytes()).is_ok() {
+                    kept.began.get_or_insert_with(now);
+                    kept.bytes += text.len() as u64;
+                }
+            }
+            let before = now() - DAY;
+            while kept.day.front().is_some_and(|(at, ..)| *at < before) {
+                kept.day.pop_front();
+            }
+            kept.day.extend(lines.iter().map(|line| (line.at, line.kind.clone(), line.reference)));
             lines.into_iter().map(|line| self.shown(kept.push(line))).collect()
         };
         if let Some(app) = self.app.get() {
@@ -289,6 +389,9 @@ impl Journal {
             ("perso-banque", _) => format!("Ta banque ({} objets)", line.reference),
             ("perso-stock", _) => format!("Un stock ({} objets)", line.reference),
             ("perso-fiche", _) => "Tes kamas".to_owned(),
+            ("perso-combat", _) => "Un combat".to_owned(),
+            ("perso-donjon", _) if line.reference == 1 => "Un donjon (1 combat)".to_owned(),
+            ("perso-donjon", _) => format!("Un donjon ({} combats)", line.reference),
             ("perso-ventes-absence", _) => format!("Ventes en ton absence ({})", line.reference),
             ("perso-annonce-changee" | "perso-annonce-retiree", _) => "Ton annonce".to_owned(),
             ("question-annonces" | "perso-annonces", _) if line.reference == 1 => "Ton annonce".to_owned(),
@@ -297,10 +400,11 @@ impl Journal {
             (_, Some(item)) => self.marks.name(item).unwrap_or_else(|| format!("Objet n° {item}")),
             _ => "Objet à l'atelier".to_owned(),
         };
-        let server = self.definitions.servers.iter().find(|known| known.id == line.server).map_or_else(|| format!("Serveur {}", line.server), |known| known.name.clone());
+        let server = self.definitions.servers.iter().find(|known| known.id == line.server).map_or_else(|| if line.server == 0 { "Serveur pas reconnu".to_owned() } else { format!("Serveur {}", line.server) }, |known| known.name.clone());
         Shown {
             id: line.id,
             at: line.at,
+            kind: line.kind.clone(),
             about,
             label: label(&line.kind).unwrap_or("envoi"),
             question: line.kind.starts_with("question-"),
@@ -342,24 +446,67 @@ fn parse(text: &str) -> Option<Line> {
     Some(Line { id: 0, at, kind: kind.to_owned(), reference, server, bytes, item, points: None })
 }
 
+fn now() -> f64 {
+    std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64())
+}
+
+/// Where the file written before `file` is kept: beside it, under a name that says so.
+fn earlier(file: &PathBuf) -> PathBuf {
+    file.with_extension("earlier.log")
+}
+
+/// When the first line of the file was written.
+fn first(file: &PathBuf) -> Option<f64> {
+    use std::io::BufRead;
+    let mut line = String::new();
+    std::io::BufReader::new(fs::File::open(file).ok()?).take(200).read_line(&mut line).ok()?;
+    line.split_whitespace().next()?.parse().ok()
+}
+
 /// The end of the file, from the start of a line.
 fn tail(file: &PathBuf) -> String {
-    let read = || -> std::io::Result<String> {
+    end(file, TAIL).0
+}
+
+/// The last `span` bytes of the file, from the start of a line, and whether that is all of it.
+fn end(file: &PathBuf, span: u64) -> (String, bool) {
+    let read = || -> std::io::Result<(String, bool)> {
         let mut file = fs::File::open(file)?;
         let size = file.metadata()?.len();
-        file.seek(SeekFrom::Start(size.saturating_sub(TAIL)))?;
+        file.seek(SeekFrom::Start(size.saturating_sub(span)))?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)?;
         let text = String::from_utf8_lossy(&bytes).into_owned();
-        Ok(if size > TAIL { text.split_once('\n').map(|(_, rest)| rest.to_owned()).unwrap_or_default() } else { text })
+        Ok(if size > span { (text.split_once('\n').map(|(_, rest)| rest.to_owned()).unwrap_or_default(), false) } else { (text, true) })
     };
     read().unwrap_or_default()
+}
+
+/// The lines written since `from`: the end of the file is read back further and further
+/// until it reaches an older line, the start of the file, or `DAY_AT_MOST`.
+fn recent(file: &PathBuf, from: f64) -> Vec<Line> {
+    let mut span = TAIL;
+    loop {
+        let (text, whole) = end(file, span);
+        let lines: Vec<Line> = text.lines().filter_map(parse).collect();
+        if whole || span >= DAY_AT_MOST || lines.first().is_some_and(|line| line.at < from) {
+            return lines.into_iter().filter(|line| line.at >= from).collect();
+        }
+        span *= 4;
+    }
 }
 
 /// The last lines of what left this machine, newest first.
 #[tauri::command]
 pub fn journal(journal: State<Journal>) -> Vec<Shown> {
     journal.latest()
+}
+
+/// What left since `since` (the start of the player's day, as the window's clock has it), by
+/// kind of line.
+#[tauri::command]
+pub fn today(since: f64, journal: State<Journal>) -> HashMap<String, Count> {
+    journal.since(since)
 }
 
 #[cfg(test)]
@@ -422,6 +569,95 @@ mod tests {
         assert_eq!(fs::read_to_string(&file).expect("journal file").trim(), format!("5000 clic 99 server 290 {} bytes item 77", body.len()));
         assert_eq!(Journal::open(Some(file.clone()), marks).latest()[0].about, "Anneau");
         let _ = fs::remove_file(&file);
+    }
+
+    #[test]
+    fn what_left_today_is_counted_whole_and_found_again() {
+        let file = temporary("day");
+        let at = (now() - 60.0) * 1000.0;
+        // More lines than the window keeps, and one from two days ago.
+        fs::write(&file, format!("{:.0} lots 1 server 290 5 bytes\n", now() - 2.0 * 86_400.0)).expect("journal file");
+        let journal = Journal::open(Some(file.clone()), Marks::default());
+        for item in 0..(KEPT as u64 + 50) {
+            journal.shared(&[Reading::new(290, at as u64, "lots", item, "abc", &[1])], None);
+        }
+        journal.background(290, 12, 5.0);
+        journal.background(290, 30, 0.0);
+        journal.fights(290, true, 4, 100);
+        let counted = |journal: &Journal| {
+            let counts = journal.since(now() - 3600.0);
+            (counts["lots"], counts["fond"], counts["heure"].lines, counts["perso-donjon"], counts.get("question-valeur").copied())
+        };
+        let expected = (Count { lines: KEPT as u64 + 50, total: (0..KEPT as u64 + 50).sum() }, Count { lines: 2, total: 42 }, 1, Count { lines: 1, total: 4 }, None);
+        assert_eq!(counted(&journal), expected);
+        // Nothing older than asked for, and a later session counts the same day from the file.
+        assert_eq!(journal.since(now() + 60.0).len(), 0);
+        assert_eq!(counted(&Journal::open(Some(file.clone()), Marks::default())), expected);
+        let _ = fs::remove_file(&file);
+    }
+
+    #[test]
+    fn the_file_is_put_aside_after_thirty_days_and_only_one_earlier_file_is_kept() {
+        let file = temporary("turn");
+        let before = earlier(&file);
+        let _ = fs::remove_file(&before);
+        let _ = fs::remove_dir_all(&before);
+        // A file begun forty days ago, and an earlier one from before that.
+        let old = now() - 40.0 * 86_400.0;
+        fs::write(&file, format!("{old:.0} lots 1 server 290 5 bytes\n{:.0} lots 2 server 290 5 bytes\n", now() - 120.0)).expect("journal file");
+        fs::write(&before, "1 lots 9 server 290 5 bytes\n").expect("earlier file");
+        let journal = Journal::open(Some(file.clone()), Marks::default());
+        journal.asked(Question::Worth, 290, 3, 0);
+        // The old file took the place of the earlier one, whole; the new line began a new file.
+        assert!(fs::read_to_string(&before).expect("earlier file").starts_with(&format!("{old:.0} lots 1 ")));
+        assert_eq!(fs::read_to_string(&file).expect("journal file").lines().count(), 1);
+        assert_eq!(journal.earlier_file(), Some(before.clone()));
+        // Nothing is lost to the window, nor to the count of the day, now or at the next start.
+        journal.asked(Question::Worth, 290, 4, 0);
+        assert_eq!(fs::read_to_string(&file).expect("journal file").lines().count(), 2);
+        // (The window of this run still shows the line of the file that has just been let go.)
+        for (journal, shown) in [(journal, 5), (Journal::open(Some(file.clone()), Marks::default()), 4)] {
+            assert_eq!(journal.latest().len(), shown);
+            assert_eq!((journal.since(now() - 3600.0)["lots"].lines, journal.since(now() - 3600.0)["question-valeur"].lines), (1, 2));
+        }
+        let _ = fs::remove_file(&file);
+        let _ = fs::remove_file(&before);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_put_aside_or_written_stops_nothing() {
+        let file = temporary("held");
+        let before = earlier(&file);
+        let _ = fs::remove_file(&before);
+        let _ = fs::remove_dir_all(&before);
+        // Something stands where the earlier file would go and cannot be replaced.
+        fs::create_dir_all(before.join("in the way")).expect("a folder in the way");
+        fs::write(&file, format!("{:.0} lots 1 server 290 5 bytes\n", now() - 40.0 * 86_400.0)).expect("journal file");
+        let journal = Journal::open(Some(file.clone()), Marks::default());
+        journal.asked(Question::Worth, 290, 3, 0);
+        journal.asked(Question::Worth, 290, 4, 0);
+        // The lines went on to the same file, and it is not tried again at every line.
+        assert_eq!(fs::read_to_string(&file).expect("journal file").lines().count(), 3);
+        assert!(journal.kept.lock().expect("journal").failed.is_some());
+        // A journal whose file cannot be created at all still shows what leaves.
+        let nowhere = Journal::open(Some(before.join("in the way").join("no").join("such").join("..").join("\0bad:name?.log")), Marks::default());
+        nowhere.asked(Question::Worth, 290, 5, 0);
+        assert_eq!((nowhere.latest().len(), nowhere.since(now() - 60.0)["question-valeur"].lines), (1, 1));
+        let _ = fs::remove_file(&file);
+        let _ = fs::remove_dir_all(&before);
+    }
+
+    #[test]
+    fn a_file_that_grew_too_large_is_put_aside_whatever_its_age() {
+        let file = temporary("large");
+        let _ = fs::remove_file(earlier(&file));
+        let journal = Journal::open(Some(file.clone()), Marks::default());
+        journal.asked(Question::Worth, 290, 1, 0);
+        journal.kept.lock().expect("journal").bytes = FILE_AT_MOST + 1;
+        journal.asked(Question::Worth, 290, 2, 0);
+        assert_eq!((fs::read_to_string(earlier(&file)).expect("earlier file").lines().count(), fs::read_to_string(&file).expect("journal file").lines().count()), (1, 1));
+        let _ = fs::remove_file(&file);
+        let _ = fs::remove_file(earlier(&file));
     }
 
     #[test]

@@ -20,12 +20,19 @@ pub struct Switches {
     share_market: bool,
     share_forge: bool,
     share_background: bool,
+    share_fights: bool,
     follow_trade: bool,
     follow_forge: bool,
     follow_profit: bool,
     follow_log: bool,
     autostart: bool,
     auto_update: bool,
+    /// The player has been shown what starts with Windows (see `Settings::introduced`).
+    introduced: bool,
+    /// The first-launch setup is still to be gone through (see `Settings::welcoming`).
+    welcoming: bool,
+    /// The settings could not be read back: the setup is gone through again, and says why.
+    unread: bool,
     version: &'static str,
 }
 
@@ -37,12 +44,16 @@ impl From<Settings> for Switches {
             share_market: settings.share_market,
             share_forge: settings.share_forge,
             share_background: settings.share_background,
+            share_fights: settings.share_fights,
             follow_trade: settings.follow_trade,
             follow_forge: settings.follow_forge,
             follow_profit: settings.follow_profit,
             follow_log: settings.follow_log,
             autostart: settings.autostart,
             auto_update: settings.auto_update,
+            introduced: settings.introduced,
+            welcoming: settings.welcoming,
+            unread: settings.unread,
             version: env!("CARGO_PKG_VERSION"),
         }
     }
@@ -54,8 +65,12 @@ pub fn switches(settings: State<Shared>) -> Switches {
 }
 
 #[tauri::command]
-pub fn switch(name: String, on: bool, settings: State<Shared>, app: AppHandle) -> Switches {
+pub fn switch(name: String, on: bool, settings: State<Shared>, fights: State<crate::fights::Fights>, app: AppHandle) -> Switches {
     let chosen = settings.switch(&name, on);
+    // Fights switched off: what was recorded and what was waiting to leave is forgotten now.
+    if name == "share_fights" && !on {
+        fights.forget();
+    }
     // Until the player has been through the introduction the switch is only a choice: what
     // Windows starts is set when they leave it (see `introduced`).
     if name == "autostart" && chosen.introduced {
@@ -75,6 +90,19 @@ pub fn introduced(settings: State<Shared>) -> Switches {
     chosen.into()
 }
 
+/// The player has ended the first-launch setup, or skipped it: what is switched on applies
+/// from now on, and so does what starts with Windows.
+#[tauri::command]
+pub fn welcomed(settings: State<Shared>, app: AppHandle) -> Switches {
+    let chosen = settings.welcomed();
+    start_with_windows(chosen.autostart);
+    // The icon near the clock no longer says the setup is to be ended.
+    crate::republish(&app);
+    let switches: Switches = chosen.into();
+    let _ = app.emit("switches", &switches);
+    switches
+}
+
 /// The program of the capture service, shipped in a folder beside the application. Asked to
 /// install the service, it copies itself to a folder only an administrator can write to and
 /// registers that copy: nothing of what is shipped here keeps running.
@@ -91,10 +119,18 @@ pub fn capture_service(install: bool) -> bool {
     service.exists() && run(&service, if install { w!("install") } else { w!("uninstall") }, w!("runas"), false)
 }
 
-/// Opens the plain-text journal of everything that was sent.
+/// Opens the plain-text journal of what was sent: the file being written, or the one before
+/// it when there is one.
 #[tauri::command]
-pub fn open_journal(journal: State<crate::journal::Journal>) -> bool {
-    journal.file().is_some_and(|file| run(&file, PCWSTR::null(), w!("open"), true))
+pub fn open_journal(earlier: Option<bool>, journal: State<crate::journal::Journal>) -> bool {
+    let file = if earlier == Some(true) { journal.earlier_file() } else { journal.file() };
+    file.is_some_and(|file| run(&file, PCWSTR::null(), w!("open"), true))
+}
+
+/// Whether the journal has a file from before the one being written.
+#[tauri::command]
+pub fn journal_files(journal: State<crate::journal::Journal>) -> bool {
+    journal.earlier_file().is_some()
 }
 
 /// Where the source code is published.

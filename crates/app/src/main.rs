@@ -13,6 +13,7 @@ mod background;
 mod contribute;
 mod debug;
 mod desktop;
+mod fights;
 mod game;
 mod journal;
 mod marks;
@@ -89,6 +90,8 @@ struct Reading {
     servers: Vec<String>,
     /// An account is signed in on this machine: without one there are no points to show.
     signed: bool,
+    /// The first-launch setup is not over: whatever the game does, nothing is listened to.
+    welcoming: bool,
     /// Points earned by sharing, ever (see `tally`).
     shared: f64,
     /// Items whose prices of the moment the account can still open on the site, as the
@@ -99,10 +102,11 @@ struct Reading {
 /// What the icon in the notification area says when hovered.
 fn tooltip(reading: &Reading) -> &'static str {
     match (reading.connected, reading.outdated, reading.playing) {
+        _ if reading.welcoming => "DCP : configuration à terminer, rien n'est écouté",
         _ if !reading.known => "DCP",
         (false, true, _) => "DCP : écoute à mettre à jour",
         (false, false, _) => "DCP : écoute pas encore autorisée",
-        (true, _, true) => "DCP : connecté au jeu",
+        (true, _, true) => "DCP : à l'écoute de ton jeu",
         (true, _, false) => "DCP : en attente du jeu",
     }
 }
@@ -183,6 +187,7 @@ fn publish(app: &AppHandle, reading: &Reading) {
         shared: counted.tenths.load(Ordering::Relaxed) as f64 / 10.0,
         access: Some(counted.access.load(Ordering::Relaxed)).filter(|left| *left != UNKNOWN),
         signed: !app.state::<settings::Shared>().get().token.is_empty(),
+        welcoming: app.state::<settings::Shared>().get().welcoming,
         ..reading.clone()
     };
     {
@@ -197,6 +202,18 @@ fn publish(app: &AppHandle, reading: &Reading) {
         let _ = tray.set_tooltip(Some(tooltip(reading)));
     }
     debug::tell(app, "reading", reading);
+}
+
+/// Tells the windows where things stand again, when what changed is not the reading itself:
+/// the first-launch setup has just ended.
+pub(crate) fn republish(app: &AppHandle) {
+    let latest = app.state::<Latest>().0.lock().expect("latest reading").clone();
+    if latest.known {
+        publish(app, &latest);
+    } else if let Some(tray) = app.tray_by_id(TRAY) {
+        // Nothing is known of the listening yet: the icon alone is put right.
+        let _ = tray.set_tooltip(Some(tooltip(&Reading { welcoming: app.state::<settings::Shared>().get().welcoming, ..latest })));
+    }
 }
 
 #[tauri::command]
@@ -223,6 +240,9 @@ fn main() {
     marks.remember(settings::folder().map(|folder| folder.join("icons-learnt.json")));
     let sent = journal::Journal::open(settings::folder().map(|folder| folder.join("shared.log")), marks.clone());
     let (sent_for_window, sent_for_reading) = (sent.clone(), sent);
+    // The player's fights: what waits to be sent is found again from one run to the next.
+    let fought = fights::Fights::open(settings::folder().map(|folder| folder.join("fights")));
+    let (fought_for_reading, fought_for_update, fought_for_window) = (fought.clone(), fought.clone(), fought);
     let (marks_for_screen, marks_for_reading) = (marks.clone(), marks);
     // Keeps Windows' list in step with the switch, also when the program has moved. Not before
     // the player has been shown that switch: a first run adds nothing to what Windows starts.
@@ -246,7 +266,8 @@ fn main() {
         .manage(update::Found::default())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(sent_for_window)
-        .invoke_handler(tauri::generate_handler![reading, window::switches, window::switch, window::introduced, window::capture_service, window::open_journal, window::source, journal::journal, account::account, account::sign_in, account::cancel_sign_in, account::sign_out, account::reopen_page, update::update, update::install_update])
+        .manage(fought_for_window)
+        .invoke_handler(tauri::generate_handler![reading, window::switches, window::switch, window::introduced, window::welcomed, window::capture_service, window::open_journal, window::journal_files, window::source, journal::journal, journal::today, account::account, account::sign_in, account::cancel_sign_in, account::sign_out, account::reopen_page, update::update, update::install_update])
         // Closing the window does not stop anything: the application stays in the notification area.
         .manage(Attention::default())
         .on_window_event(|window, event| {
@@ -285,7 +306,7 @@ fn main() {
             };
             TrayIconBuilder::with_id(TRAY)
                 .icon(app.default_window_icon().expect("application icon").clone())
-                .tooltip(tooltip(&Reading::default()))
+                .tooltip(tooltip(&Reading { welcoming: held.get().welcoming, ..Reading::default() }))
                 .menu(&Menu::with_items(app, &[&open, &quit])?)
                 .show_menu_on_left_click(false)
                 .on_menu_event(move |app, event| match event.id.as_ref() {
@@ -317,8 +338,8 @@ fn main() {
             std::thread::spawn(move || follow_game(&handle, &overlay, &for_overlays, &marks_for_screen, &interest, &front));
             let handle = app.handle().clone();
             sent_for_reading.attach(handle.clone());
-            std::thread::spawn(move || read_game(&handle, &for_reading, &marks_for_reading, &noted, &in_front, sent_for_reading));
-            update::watch(app.handle().clone(), app.state::<settings::Shared>().inner().clone());
+            std::thread::spawn(move || read_game(&handle, &for_reading, &marks_for_reading, &noted, &in_front, sent_for_reading, fought_for_reading));
+            update::watch(app.handle().clone(), app.state::<settings::Shared>().inner().clone(), fought_for_update);
             if let Some(seconds) = seconds {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
@@ -945,7 +966,7 @@ fn numbers(found: &Recognised, name: &str) -> Vec<u64> {
 }
 
 /// Receives the game's messages from the capture service, reconnecting as needed.
-fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, interest: &Interest, front: &Front, sent: journal::Journal) {
+fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, interest: &Interest, front: &Front, sent: journal::Journal, fought: fights::Fights) {
     let definitions = Definitions::parse(BUNDLED).expect("bundled definitions are valid");
     let mut reading = Reading { known: true, ..Reading::default() };
     let effects = forge::Effects::parse(forge::BUNDLED_EFFECTS).expect("bundled effects are valid");
@@ -966,6 +987,8 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
     let behind = background::Background::open(settings::folder().map(|folder| folder.join("background.json")));
     let behind_journal = sent.clone();
     behind.start_telling(access.address().to_owned(), chosen.clone(), app.state::<Attention>().0.clone(), move |server, met, points| behind_journal.background(server, met, points));
+    // The player's fights, each sent to their account once it has ended.
+    fought.start_sending(access.address().to_owned(), chosen.clone(), sent.clone());
     // The account is looked after more closely while the window is on screen, and at once
     // when it has just come to the front.
     let window = app.clone();
@@ -1029,9 +1052,10 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
         };
         reading.connected = true;
         reading.outdated = false;
-        if !chosen.get().introduced {
+        if !chosen.get().introduced && !chosen.get().welcoming {
             // The service was already there (the application was installed again): there is no
-            // introduction to go through, the settings apply as they are.
+            // introduction to go through, the settings apply as they are. A first launch has
+            // its setup instead, which shows the switch before Windows' list is touched.
             window::start_with_windows(chosen.introduce().autostart);
         }
         publish(app, &reading);
@@ -1046,7 +1070,7 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
             // Study mode, off unless a file named `trace.on` sits in the data folder: every
             // message is appended to a local file, to work out a part of the game that is not
             // understood yet. Nothing of it is ever sent.
-            if let Some((flag, file)) = trace.as_ref().filter(|(flag, _)| flag.exists()) {
+            if let Some((flag, file)) = trace.as_ref().filter(|(flag, _)| flag.exists() && !chosen.get().welcoming) {
                 use std::io::Write;
                 let _ = flag;
                 if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
@@ -1060,8 +1084,9 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
             let Some((type_name, body)) = typed_payload(&record.bytes) else {
                 // Not a game message: the exchange with the connection server. The player's
                 // choice names a server, the answer names its host. That is how a server the
-                // definitions do not list yet gets known.
-                if let Some(found) = definitions.recognise_frame(direction, &record.bytes) {
+                // definitions do not list yet gets known. Not before the first-launch setup is
+                // over: until then this is let go like everything else.
+                if let Some(found) = definitions.recognise_frame(direction, &record.bytes).filter(|found| chosen.get().listens_to(&found.name)) {
                     match found.name.as_str() {
                         "server_choice" => found.reference.into_iter().for_each(|server| login.chose(server as u32)),
                         "server_address" => {
@@ -1080,6 +1105,12 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
             let noting = replayed.is_none() && !replaying && chosen.get().notes_background();
             if let (true, Some(server)) = (noting, server) {
                 behind.heard(server, record.unix_ms);
+            }
+            // A fight under way, or a dungeon being crossed: the messages the site lists are
+            // kept as they come, and every other one is let go there (see `fights`). Only
+            // what the game receives, and nothing of a recording played again.
+            if record.incoming && replayed.is_none() && !replaying && chosen.get().records_fights() {
+                fought.frame((*record.server.ip(), record.client), server, record.unix_ms, &type_name, body);
             }
             // Which connections are still there, and whose they are: asked of Windows when a
             // connection appears and every few seconds. One that has ended, or whose game has
@@ -1474,8 +1505,13 @@ mod tests {
     #[test]
     fn the_tray_says_the_state_in_the_approved_words() {
         let reading = |connected, outdated, playing| Reading { known: true, connected, outdated, playing, ..Reading::default() };
-        assert_eq!(tooltip(&reading(true, false, true)), "DCP : connecté au jeu");
+        assert_eq!(tooltip(&reading(true, false, true)), "DCP : à l'écoute de ton jeu");
         assert_eq!(tooltip(&reading(true, false, false)), "DCP : en attente du jeu");
         assert_eq!(tooltip(&Reading::default()), "DCP");
+        // The first-launch setup is not over: whatever the game does, that is what is said.
+        for (connected, playing) in [(true, true), (true, false), (false, false)] {
+            assert_eq!(tooltip(&Reading { welcoming: true, ..reading(connected, false, playing) }), "DCP : configuration à terminer, rien n'est écouté");
+        }
+        assert_eq!(tooltip(&Reading { welcoming: true, ..Reading::default() }), "DCP : configuration à terminer, rien n'est écouté");
     }
 }

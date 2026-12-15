@@ -1,7 +1,9 @@
 //! Newer versions of the application.
 //!
 //! The application looks as soon as it starts, and then every hour, at the releases published
-//! with its source code, and asks the site which version is the oldest it still takes.
+//! with its source code, and asks the site which version is the oldest it still takes. The
+//! same answer says which messages of the game make a fight, by version of the game: they are
+//! handed to `fights`.
 //!
 //! - At its start, a newer version is installed before anything else (the switch "Mises à
 //!   jour automatiques" is on unless the player turned it off): the application closes, the
@@ -85,23 +87,29 @@ fn retired(this: &str, minimum: &str) -> bool {
     numbers(this) < numbers(minimum)
 }
 
-/// The oldest version the site still takes, as it says it. Asked without saying who asks.
-fn minimum(base: &str) -> Option<String> {
+/// What the site says of the application: the oldest version it still takes (`minimum`) and
+/// the messages that make a fight (`fights`). Asked without saying who asks.
+fn software(base: &str) -> Option<serde_json::Value> {
     let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(10)).user_agent(crate::AGENT).build();
     let text = agent.get(&format!("{}/v1/software", base.trim_end_matches('/'))).call().ok()?.into_string().ok()?;
-    serde_json::from_str::<serde_json::Value>(&text).ok()?["minimum"].as_str().map(str::to_owned)
+    serde_json::from_str::<serde_json::Value>(&text).ok().filter(serde_json::Value::is_object)
 }
 
 /// Looks for a newer version for as long as the application runs.
-pub fn watch(app: AppHandle, settings: crate::settings::Shared) {
+pub fn watch(app: AppHandle, settings: crate::settings::Shared, fights: crate::fights::Fights) {
     tauri::async_runtime::spawn(async move {
         rest(FIRST_LOOK).await;
         let mut starting = true;
         loop {
             let version = look(&app).await;
             let base = settings.get().address().to_owned();
-            let asked = tauri::async_runtime::spawn_blocking(move || minimum(&base)).await.ok().flatten();
-            let required = asked.is_some_and(|minimum| retired(env!("CARGO_PKG_VERSION"), &minimum));
+            let asked = tauri::async_runtime::spawn_blocking(move || software(&base)).await.ok().flatten();
+            // The site has answered: what it lists of fights replaces what was known, and a
+            // site that lists none means none is recorded. No answer changes nothing.
+            if let Some(said) = &asked {
+                fights.learn(&said["fights"]);
+            }
+            let required = asked.is_some_and(|said| said["minimum"].as_str().is_some_and(|minimum| retired(env!("CARGO_PKG_VERSION"), minimum)));
             // Whether it installs by itself, once per version: at the start whatever happens,
             // later on only when nothing is being played.
             let chosen = settings.get();

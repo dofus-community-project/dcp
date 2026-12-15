@@ -1,5 +1,5 @@
 {
- "about": "Everything the application listens to, and nothing else. A message of definitions/messages.json that is not named here fails the tests, and so does a line that the window (crates/app/ui/main.html) or the README does not show word for word. Adding or changing what is listened to starts here.",
+ "about": "Everything the application listens to, and nothing else. A message of definitions/messages.json that is not named here fails the tests, and so does a line that the window (crates/app/ui/main.html) or the README does not show word for word. Adding or changing what is listened to starts here. The messages of a fight are the one family that definitions/messages.json does not describe: their type names change at each update of the game, so the site lists them (the `fights` of /v1/software) and crates/app/src/fights.rs keeps those and no other.",
  "groups": [
   {
    "id": "market",
@@ -80,6 +80,35 @@
     },
     {
      "text": "le fait que ton jeu tourne, minute par minute",
+     "messages": []
+    }
+   ]
+  },
+  {
+   "id": "fights",
+   "title": "Pour tes combats",
+   "switches": [
+    "share_fights"
+   ],
+   "lines": [
+    {
+     "text": "pendant un combat : sa carte, les combattants (nom, classe, niveau, apparence), les déplacements, les sorts, les dégâts, le résultat",
+     "messages": []
+    },
+    {
+     "text": "en donjon : les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune",
+     "messages": []
+    },
+    {
+     "text": "hors donjon : la carte où tu viens d'arriver, oubliée dès la suivante si ce n'est pas un donjon",
+     "messages": []
+    },
+    {
+     "text": "ces messages sont gardés entiers : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat",
+     "messages": []
+    },
+    {
+     "text": "le serveur de jeu sur lequel tu joues, envoyé avec le combat",
      "messages": []
     }
    ]

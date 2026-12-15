@@ -20,9 +20,12 @@ pub struct Settings {
     /// What the game says on its own while the player plays: the time played and the
     /// characters met (see `background`).
     pub share_background: bool,
-    /// Personal tools on the site, each needing a little more of the game to be listened to.
-    /// Off unless the player turns them on, one by one (see `keeps`). The last one orders
-    /// what the others noted: it needs nothing of its own.
+    /// The player's fights, sent to their account to be watched again on the site (see `fights`).
+    pub share_fights: bool,
+    /// Personal tools on the site, each needing a little more of the game to be listened to
+    /// (see `keeps`). The first-launch setup proposes them on, like the rest (see
+    /// `Shared::load`); settings from before it that do not name them leave them off. The
+    /// last one orders what the others noted: it needs nothing of its own.
     pub follow_trade: bool,
     pub follow_forge: bool,
     pub follow_profit: bool,
@@ -45,12 +48,22 @@ pub struct Settings {
     /// The player has been shown what starts with Windows, with its switch next to it. Until
     /// then nothing is added to what Windows starts.
     pub introduced: bool,
+    /// The first-launch setup is still to be gone through: what the application is, the
+    /// account, what is shared. Until the player ends it or skips it, no message of the game
+    /// is listened to (see `listens_to`, `notes_background`, `records_fights`): with nothing
+    /// taken in, nothing is kept and nothing leaves. Only ever set on a machine that had no
+    /// settings (see `Shared::load`).
+    pub welcoming: bool,
+    /// The settings kept on this machine could not be read back: what the player had chosen
+    /// is not known, and the setup says so. Never saved.
+    #[serde(skip)]
+    pub unread: bool,
 }
 
 impl Default for Settings {
     fn default() -> Self {
         // Everything on: that is what gives the best experience, and each switch says what it does.
-        Self { overlay_market: true, overlay_forge: true, share_market: true, share_forge: true, share_background: true, follow_trade: false, follow_forge: false, follow_profit: false, follow_log: false, autostart: true, auto_update: true, update_tried: String::new(), service: String::new(), token: String::new(), email: String::new(), expired: false, introduced: false }
+        Self { overlay_market: true, overlay_forge: true, share_market: true, share_forge: true, share_background: true, share_fights: true, follow_trade: false, follow_forge: false, follow_profit: false, follow_log: false, autostart: true, auto_update: true, update_tried: String::new(), service: String::new(), token: String::new(), email: String::new(), expired: false, introduced: false, welcoming: false, unread: false }
     }
 }
 
@@ -67,7 +80,13 @@ impl Settings {
 
     /// Whether what the game says on its own is noted: signed in, and the switch left on.
     pub fn notes_background(&self) -> bool {
-        self.share_background && !self.token.is_empty()
+        !self.welcoming && self.share_background && !self.token.is_empty()
+    }
+
+    /// Whether the player's fights are recorded: signed in, and the switch left on. They can
+    /// only go to an account.
+    pub fn records_fights(&self) -> bool {
+        !self.welcoming && self.share_fights && !self.token.is_empty()
     }
 
     /// Whether readings of this kind may be sent.
@@ -85,10 +104,16 @@ impl Settings {
     ///
     /// The player's tools add to this, each for what it needs and nothing else.
     pub fn listens_to(&self, message: &str) -> bool {
+        if self.welcoming {
+            return false; // the first-launch setup is not over: nothing is listened to
+        }
         let market = self.overlay_market || self.share_market;
         match message {
             // Recognised, and of no use to anything yet: not listened to.
             "crush_result" => false,
+            // The game server the player chooses: always, whatever is switched on. It is what
+            // lets a server the definitions do not list yet be known (see `servers`).
+            "server_choice" | "server_address" => true,
             // A character arriving where the player is: only for the background sharing.
             "character_seen" | "map_actors" => self.notes_background(),
             "workshop_placed" | "forge_result" => self.overlay_forge || self.share_forge || self.follow_forge,
@@ -126,6 +151,7 @@ impl Settings {
             "share_market" => &mut self.share_market,
             "share_forge" => &mut self.share_forge,
             "share_background" => &mut self.share_background,
+            "share_fights" => &mut self.share_fights,
             "follow_trade" => &mut self.follow_trade,
             "follow_forge" => &mut self.follow_forge,
             "follow_profit" => &mut self.follow_profit,
@@ -151,11 +177,40 @@ pub struct Shared {
 impl Shared {
     pub fn load(file: Option<PathBuf>) -> Self {
         let text = file.as_ref().and_then(|file| fs::read_to_string(file).ok());
-        let mut current: Settings = text.as_deref().and_then(|text| serde_json::from_str(text).ok()).unwrap_or_default();
+        let read: Option<Settings> = text.as_deref().and_then(|text| serde_json::from_str(text).ok());
+        // Settings that are there and cannot be read back (a file cut short, or one that is not
+        // text): what the player had switched off is not known, so nothing is taken for
+        // granted. The file is put aside, untouched, and the setup is gone through again.
+        let unread = read.is_none() && file.as_ref().is_some_and(|file| file.exists());
+        if let (true, Some(file)) = (unread, &file) {
+            let _ = fs::copy(file, file.with_extension("unread.json"));
+        }
+        let mut current: Settings = read.unwrap_or_default();
+        current.unread = unread;
+        // A machine with no settings, or none that can be read: the setup proposes everything,
+        // the player's own tools included, and the player switches off what they do not want.
+        // Settings that stand are never touched: a tool they do not name stays off.
+        if file.is_some() && (text.is_none() || unread) {
+            (current.follow_trade, current.follow_forge, current.follow_profit, current.follow_log) = (true, true, true, true);
+        }
         // Settings written before the introduction existed belong to a player who already
         // uses the application: they have had the switch in front of them.
         let older = text.as_deref().and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()).is_some_and(|kept| kept.get("introduced").is_none());
         current.introduced |= older;
+        // No settings at all: a first launch, which starts with the first-launch setup. A
+        // player who already has settings never sees it: theirs apply as they are. Two cases
+        // aside. Settings that could not be read back: see above. And settings left by a
+        // player who never got past the first screen (the listening never allowed nor put
+        // off, no account): nothing was ever in use, so the setup is theirs to go through,
+        // with the switches as they left them.
+        let unused = !current.introduced && current.token.is_empty();
+        if file.is_some() && (text.is_none() || unread || unused) {
+            current.welcoming = true;
+        }
+        // For trials: the setup is gone through again, whatever the settings say.
+        if variable("DEBUG").is_some() && variable("WELCOME").is_some() {
+            current.welcoming = true;
+        }
         // The environment wins, for trials.
         for (name, target) in [("SERVICE", &mut current.service), ("TOKEN", &mut current.token)] {
             if let Some(value) = variable(name).and_then(|value| value.into_string().ok()).filter(|value| !value.is_empty()) {
@@ -182,6 +237,17 @@ impl Shared {
         let mut current = self.current.lock().expect("settings");
         if !current.introduced {
             current.introduced = true;
+            self.save(&current);
+        }
+        current.clone()
+    }
+
+    /// The player has ended the first-launch setup, or skipped it: from now on the switches
+    /// apply as they stand, and Windows' list follows the one they were shown.
+    pub fn welcomed(&self) -> Settings {
+        let mut current = self.current.lock().expect("settings");
+        if current.welcoming || !current.introduced {
+            (current.welcoming, current.introduced) = (false, true);
             self.save(&current);
         }
         current.clone()
@@ -246,8 +312,12 @@ impl Shared {
             if let Some(folder) = file.parent() {
                 let _ = fs::create_dir_all(folder);
             }
+            // Written beside, then put in place: a write cut short leaves the earlier file whole.
             if let Ok(text) = serde_json::to_string_pretty(current) {
-                let _ = fs::write(file, text);
+                let beside = file.with_extension("writing");
+                if fs::write(&beside, text).is_ok() && fs::rename(&beside, file).is_err() {
+                    let _ = fs::remove_file(&beside);
+                }
             }
         }
     }
@@ -371,11 +441,67 @@ mod tests {
         let file = std::env::temp_dir().join(format!("settings-test-{}.json", std::process::id()));
         let _ = fs::remove_file(&file);
         let shared = Shared::load(Some(file.clone()));
+        // A machine without settings starts with the first-launch setup: no message of the
+        // game is listened to until the player has ended or skipped it, whatever is on.
+        // Everything is proposed on, the player's own tools included.
+        let proposed = shared.get();
+        assert!(proposed.follow_trade && proposed.follow_forge && proposed.follow_profit && proposed.follow_log && proposed.autostart);
+        let first = Settings { token: "held".to_owned(), ..proposed };
+        assert!(first.welcoming && first.share_forge && first.share_market);
+        let definitions: serde_json::Value = serde_json::from_str(protocol::BUNDLED).expect("the definitions read");
+        for message in definitions["messages"].as_array().expect("messages") {
+            let name = message["name"].as_str().expect("a name");
+            assert!(!first.listens_to(name), "{name} is listened to during the first-launch setup");
+        }
+        assert!(!first.records_fights() && !first.notes_background());
+        // The choice of a game server is listened to whatever is switched on, and not before.
+        let nothing_on = Settings { overlay_market: false, overlay_forge: false, share_market: false, share_forge: false, share_background: false, share_fights: false, ..Settings::default() };
+        assert!(nothing_on.listens_to("server_choice") && nothing_on.listens_to("server_address") && !nothing_on.listens_to("item_offers"));
+        assert!(Settings { welcoming: false, ..first.clone() }.listens_to("item_offers") && Settings { welcoming: false, ..first }.records_fights());
+        let after = shared.welcomed();
+        assert!(!after.welcoming && after.introduced);
         assert!(shared.get().share_forge && shared.get().shares("clic"));
         shared.switch("share_forge", false);
         shared.switch("no_such_switch", false);
         let again = Shared::load(Some(file.clone())).get();
         assert!(!again.share_forge && !again.shares("atelier") && again.shares("lots") && again.overlay_market);
+        let _ = fs::remove_file(&file);
+    }
+
+    /// Who goes through the first-launch setup: a machine where the software was never in use,
+    /// and one whose settings cannot be read back. Never a player whose settings stand.
+    #[test]
+    fn the_setup_is_shown_where_nothing_was_in_use_or_nothing_can_be_read_back() {
+        let file = std::env::temp_dir().join(format!("settings-setup-{}.json", std::process::id()));
+        // Settings written by a release that knew nothing of the setup: it is never shown.
+        for kept in [r#"{"share_forge": false, "introduced": true}"#, r#"{"share_forge": false}"#, r#"{"introduced": false, "token": "held"}"#] {
+            fs::write(&file, kept).expect("settings written");
+            let found = Shared::load(Some(file.clone())).get();
+            assert!(!found.welcoming && !found.unread, "{kept}");
+            // And nothing of theirs changes: the tools they never switched on stay off.
+            assert!(!found.follow_trade && !found.follow_forge && !found.follow_profit && !found.follow_log && !found.share_forge == kept.contains("share_forge"), "{kept}");
+        }
+        // A tool an existing player had switched on, or off, is found as they left it.
+        fs::write(&file, r#"{"introduced": true, "follow_trade": true, "follow_profit": false}"#).expect("settings written");
+        let theirs = Shared::load(Some(file.clone())).get();
+        assert!(theirs.follow_trade && !theirs.follow_profit && !theirs.follow_forge && !theirs.follow_log && !theirs.welcoming);
+        // Left by a player who never got past the first screen: the setup, their switches kept.
+        fs::write(&file, r#"{"share_forge": false, "introduced": false}"#).expect("settings written");
+        let unused = Shared::load(Some(file.clone())).get();
+        assert!(unused.welcoming && !unused.unread && !unused.share_forge && unused.share_market && !unused.follow_trade);
+        // Settings that cannot be read back: nothing is taken for granted. The setup is gone
+        // through again, nothing is listened to until then, and the file is kept aside.
+        for damaged in [&b"{\"share_forge\": fal"[..], &b""[..], &[0xff, 0xfe, 0x00][..]] {
+            fs::write(&file, damaged).expect("settings written");
+            let found = Shared::load(Some(file.clone()));
+            assert!(found.get().welcoming && found.get().unread && found.get().follow_trade && !found.get().listens_to("item_offers"));
+            assert_eq!(fs::read(file.with_extension("unread.json")).expect("kept aside"), damaged);
+            // Ended, the setup leaves settings that read back, and is not shown again.
+            found.welcomed();
+            let again = Shared::load(Some(file.clone())).get();
+            assert!(!again.welcoming && !again.unread && again.introduced);
+        }
+        let _ = fs::remove_file(file.with_extension("unread.json"));
         let _ = fs::remove_file(&file);
     }
 
@@ -439,6 +565,18 @@ mod tests {
         // The fourth tool orders what the others noted: it listens to nothing.
         let thread = Settings { follow_log: true, ..quiet };
         assert!(!thread.listens_to("purchase_notice") && !thread.keeps(crate::personal::PURCHASE));
+    }
+
+    #[test]
+    fn fights_are_recorded_by_default_once_signed_in_and_not_with_the_switch_off() {
+        let mut settings = Settings::default();
+        assert!(settings.share_fights && !settings.records_fights()); // no account: nowhere to send them
+        settings.token = "held".to_owned();
+        assert!(settings.records_fights());
+        assert!(settings.switch("share_fights", false) && !settings.records_fights());
+        // Settings written before fights existed: the switch is on, like the others.
+        let earlier: Settings = serde_json::from_str(r#"{"share_market": false, "token": "held"}"#).expect("read");
+        assert!(earlier.records_fights() && !earlier.share_market);
     }
 
     #[test]

@@ -21,11 +21,11 @@
   .mark.gained .give, .mark.gained .flash { animation: mark-lift .45s cubic-bezier(.34, 1.56, .64, 1); }
   .mark.gained .flash { animation: mark-lift .45s cubic-bezier(.34, 1.56, .64, 1), mark-flash .6s ease-out; }
   .mark.gained .egg { transform-box: fill-box; transform-origin: 50% 80%; animation: mark-squash .3s ease-out; }
-  .earned .line b.up { animation: count-up .5s cubic-bezier(.34, 1.56, .64, 1); display: inline-block; }
+  .earned .line b.up { animation: count-up .4s var(--out); display: inline-block; }
   @keyframes mark-lift { 40% { transform: translateY(-5px); } }
   @keyframes mark-flash { from { opacity: 1; } to { opacity: 0; } }
   @keyframes mark-squash { 30% { transform: scale(1.05, .96); } }
-  @keyframes count-up { 30% { transform: translateY(-3px) scale(1.08); color: #fff; } }
+  @keyframes count-up { from { opacity: .3; transform: translateY(5px); } }
   header .brand { font-weight: 600; font-size: 13px; letter-spacing: .01em; color: var(--text); margin-left: 2px; pointer-events: none; white-space: nowrap; }
   header .grow { flex: 1; align-self: stretch; }
   header button { width: 34px; height: 28px; border: 0; border-radius: 8px; background: none; color: var(--mute); font: 15px "Segoe UI", sans-serif; cursor: pointer; }
@@ -34,15 +34,22 @@
   header button:active, .back:active, .more:active { transform: scale(.92); }
   /* One view at a time: the settings, what is listened to, or what has left the machine. */
   .view { flex: 1; min-height: 0; overflow-y: auto; padding: 4px 12px 16px 18px; scrollbar-gutter: stable; }
-  /* A view arrives from the top down: its first blocks rise one after the other, briefly. */
-  .view > * { animation: rise .32s var(--out) backwards; }
-  .view > :nth-child(2) { animation-delay: .03s; } .view > :nth-child(3) { animation-delay: .06s; } .view > :nth-child(4) { animation-delay: .09s; }
-  .view > :nth-child(5) { animation-delay: .12s; } .view > :nth-child(n+6) { animation-delay: .15s; }
+  /* How a view comes in says where it comes from (see `go`). The window arriving, at the start
+     or out of the first-launch setup: its blocks rise one after the other, once. From a place to
+     another: the view slides in from the side its place is on. A view opened from a place comes
+     from further right, and the place comes back from the left. Transform and opacity only. */
+  .view[data-in="rise"] > * { animation: rise .32s var(--out) backwards; }
+  .view[data-in="rise"] > :nth-child(2) { animation-delay: .03s; } .view[data-in="rise"] > :nth-child(3) { animation-delay: .06s; } .view[data-in="rise"] > :nth-child(4) { animation-delay: .09s; }
+  .view[data-in="rise"] > :nth-child(5) { animation-delay: .12s; } .view[data-in="rise"] > :nth-child(n+6) { animation-delay: .15s; }
+  .view[data-in="right"], .view[data-in="left"], .view[data-in="deeper"], .view[data-in="back"], .view[data-in="fade"] { animation: slide .24s var(--out); }
+  .view[data-in="right"] { --from: 12px; } .view[data-in="left"] { --from: -12px; } .view[data-in="deeper"] { --from: 22px; } .view[data-in="back"] { --from: -22px; }
   @keyframes rise { from { opacity: 0; transform: translateY(8px); } }
+  @keyframes slide { from { opacity: 0; transform: translateX(var(--from, 0)); } }
   /* A thin bar that only shows while the window is hovered, instead of the system's wide one. */
-  .view::-webkit-scrollbar, .lines::-webkit-scrollbar { width: 6px; }
-  .view::-webkit-scrollbar-track, .lines::-webkit-scrollbar-track { background: transparent; }
+  .view::-webkit-scrollbar, .lines::-webkit-scrollbar, .scroll::-webkit-scrollbar { width: 6px; }
+  .view::-webkit-scrollbar-track, .lines::-webkit-scrollbar-track, .scroll::-webkit-scrollbar-track { background: transparent; }
   .view::-webkit-scrollbar-thumb, .lines::-webkit-scrollbar-thumb { background: transparent; border-radius: 99px; }
+  .scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); border-radius: 99px; }
   .view:hover::-webkit-scrollbar-thumb, .lines:hover::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, .16); }
   .view::-webkit-scrollbar-thumb:hover, .lines::-webkit-scrollbar-thumb:hover { background: rgba(255, 255, 255, .3); }
   .status { display: flex; align-items: center; gap: 11px; background: var(--deep); border-radius: 12px; padding: 12px 14px; }
@@ -71,18 +78,22 @@
   /* The opening screen: the application looks for a newer version before anything else. */
   .opening { position: fixed; inset: 42px 0 0 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; padding: 28px 28px 60px; text-align: center; background: radial-gradient(420px 260px at 50% 30%, rgba(140, 110, 255, .22), transparent 70%), #151230; transition: opacity .35s var(--out), visibility .35s; }
   .opening.done { opacity: 0; visibility: hidden; pointer-events: none; }
+  /* Its two loops only run while it is shown, and rest while the window is hidden. */
+  .opening.done svg, .opening.done .bar i { animation: none; }
+  .asleep .opening svg, .asleep .opening .bar i { animation-play-state: paused; }
   .opening svg { width: 74px; height: 74px; filter: drop-shadow(0 10px 22px rgba(240, 165, 31, .35)); animation: opening-float 1.8s ease-in-out infinite; }
   .opening .said { font-size: 14px; font-weight: 600; color: var(--text); min-height: 1.5em; }
   .opening .said b { color: var(--gold); font-weight: 700; }
   .opening .note { font-size: 11.5px; color: var(--mute); min-height: 1.4em; }
   .opening .bar { width: 168px; height: 5px; border-radius: 99px; background: rgba(255, 255, 255, .09); overflow: hidden; }
   .opening .bar i { display: block; height: 100%; width: 38%; border-radius: 99px; background: linear-gradient(90deg, #f0a51f, #ffe9a3); animation: opening-slide 1.1s var(--out) infinite; }
-  .opening .bar.known i { animation: none; transition: width .25s var(--out); }
-  .opening.ok .bar i { animation: none; width: 100%; background: var(--mint); }
+  .opening .bar.known i { animation: none; width: 100%; transform-origin: 0 50%; transform: scaleX(var(--part, 0)); transition: transform .25s var(--out); }
+  .opening.ok .bar i { animation: none; width: 100%; transform: none; background: var(--mint); }
   @keyframes opening-float { 50% { transform: translateY(-5px); } }
   @keyframes opening-slide { from { transform: translateX(-110%); } to { transform: translateX(290%); } }
   /* A version the site no longer takes: nothing else is shown until it is left. */
   .must { position: fixed; inset: 42px 0 0 0; z-index: 40; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 28px; text-align: center; background: #151230; animation: said .3s var(--out); }
+  .must > * { animation: rise .32s var(--out) .06s backwards; } .must > :nth-child(n+3) { animation-delay: .12s; }
   .must h1 { margin: 0; font-size: 19px; font-weight: 700; letter-spacing: -.01em; }
   .must p { margin: 0; max-width: 30em; font-size: 13px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
   .must .action { margin-top: 8px; }
@@ -90,7 +101,12 @@
   .update .note { grid-row: 2; grid-column: 1; font-size: 11px; color: var(--mute); text-wrap: pretty; }
   h2 { font-size: 11px; font-weight: 500; color: var(--mute); letter-spacing: .09em; text-transform: uppercase; margin: 20px 2px 8px; display: flex; align-items: center; }
   h2 .legend { margin-left: auto; text-transform: none; letter-spacing: 0; color: var(--gold); display: inline-flex; align-items: center; gap: 5px; }
-  .item { border-radius: 11px; background: rgba(255, 255, 255, .045); margin-top: 6px; transition: background .15s; }
+  .item { position: relative; border-radius: 11px; background: rgba(255, 255, 255, .045); margin-top: 6px; transition: background .15s; }
+  /* A switch has taken: its line says so once, in mint when it is now on. */
+  .item.took::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgba(95, 227, 166, .1); opacity: 0; pointer-events: none; animation: took .6s ease-out; }
+  .item.took.now-off::after { background: rgba(255, 255, 255, .07); }
+  @keyframes took { from { opacity: 1; } }
+  #credit, .count { display: inline-block; }
   .item .row { display: flex; gap: 10px; align-items: center; padding: 11px 12px; }
   .item .body { flex: 1; }
   .more { width: 22px; height: 22px; border-radius: 50%; border: 0; background: rgba(255, 255, 255, .07); color: var(--mute); font: 600 12px "Segoe UI", sans-serif; cursor: pointer; flex: none; transition: background .12s, color .12s, transform .12s; }
@@ -147,15 +163,15 @@
   .account .lead { font-size: 12.5px; color: var(--soft); }
   .account .lead b { color: #fff; font-weight: 600; }
   .account .hint { font-size: 11px; color: var(--mute); margin-top: 6px; }
-  .account a { color: var(--soft); text-decoration: underline; cursor: pointer; }
+  .account .link { color: var(--soft); text-decoration: underline; cursor: pointer; }
   .account .go { display: block; margin-top: 10px; font: inherit; font-size: 12.5px; font-weight: 700; color: #5a3a00; background: var(--gold); border: 0; border-radius: 99px; padding: 8px 18px; cursor: pointer; white-space: nowrap; box-shadow: 0 2px 0 #b97a10; transition: filter .12s, transform .12s var(--out), box-shadow .12s; }
   .account .go:hover { filter: brightness(1.06); } .account .go:active { transform: translateY(2px); box-shadow: 0 0 0 #b97a10; }
   .account .go:disabled { opacity: .5; cursor: default; }
   /* The code the page in the browser must show: large, spaced, easy to compare. It settles in once. */
-  .account .code { margin: 2px 0 9px; padding: 11px 0 12px; text-align: center; font: 600 25px/1 Consolas, "Cascadia Mono", monospace; letter-spacing: .14em; color: var(--gold); background: rgba(0, 0, 0, .25); border-radius: 10px; user-select: text; animation: code-in .34s var(--spring); }
+  .account .code { margin: 2px 0 9px; padding: 11px 0 12px; text-align: center; font: 600 25px/1 Consolas, "Cascadia Mono", monospace; letter-spacing: .14em; color: var(--gold); background: rgba(0, 0, 0, .25); border-radius: 10px; user-select: text; animation: code-in .34s var(--out); }
   @keyframes code-in { from { opacity: 0; transform: scale(.94); } }
   .account .links { display: flex; gap: 14px; margin-top: 8px; font-size: 11.5px; }
-  .account .links a + a { margin-left: auto; }
+  .account .links .link + .link { margin-left: auto; }
   .account .copy { margin-top: 9px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .07); font-size: 11.5px; color: var(--soft); }
   .account .copy .row { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
   .account .copy code { flex: 1; min-width: 0; font: 11px Consolas, monospace; color: var(--text); background: rgba(0, 0, 0, .25); border-radius: 7px; padding: 6px 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: all; }
@@ -168,22 +184,22 @@
   .item .what { font-size: 11.5px; color: var(--mute); margin-top: 1px; text-wrap: pretty; }
   .chip { font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 99px; color: var(--amber); background: rgba(240, 168, 67, .13); }
   .switch { width: 34px; height: 20px; border-radius: 99px; background: #3d3a66; position: relative; flex: none; transition: background .2s; }
-  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #d7d8ea; transition: left .26s var(--spring), background .2s, transform .12s; }
+  .switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #d7d8ea; transition: transform .2s var(--out), background .2s; }
   .switch:active::after { transform: scale(.88); }
   .switch.on { background: var(--mint); }
-  .switch.on::after { left: 16px; background: #063c25; }
+  .switch.on::after { transform: translateX(14px); background: #063c25; }
+  .switch.on:active::after { transform: translateX(14px) scale(.88); }
   .foot { margin: 18px 2px 0; font-size: 11px; color: var(--mute); }
   .foot .links { display: flex; gap: 14px; }
-  .foot a { color: var(--soft); cursor: pointer; }
-  .foot a:hover { color: var(--text); }
-  .foot a + a { margin-left: auto; }
+  .foot :is(a, .link) { color: var(--soft); cursor: pointer; }
+  .foot :is(a, .link):hover { color: var(--text); }
+  .foot .link + .link { margin-left: auto; }
   .foot .about { margin-top: 7px; padding-top: 7px; border-top: 1px solid rgba(255, 255, 255, .06); }
 
   /* What is listened to, before Windows asks anything. */
   /* The room left over is shared between the blocks, so that none of them looks adrift. */
-  .reader { padding-top: 12px; display: flex; flex-direction: column; justify-content: space-between; gap: 11px; }
+  .reader { padding-top: 12px; padding-bottom: 12px; display: flex; flex-direction: column; }
   /* Once allowed, the screen only tells: its blocks follow one another from the top. */
-  .reader.told { justify-content: flex-start; gap: 14px; }
   .reader .top { display: flex; align-items: center; gap: 8px; }
   .reader h1 { font-size: 18px; font-weight: 600; margin: 0 2px; letter-spacing: -.005em; }
   .reader .lead { margin: 8px 2px 0; font-size: 13px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
@@ -208,14 +224,13 @@
   .does .no { color: var(--soft); }
   .does .no::before { content: "✕"; color: #8b8dae; }
   .reader .shown { margin: 0 2px; font-size: 11.5px; color: var(--mute); line-height: 1.5; }
-  .reader { overflow-y: auto; }
   .reader .shown b { white-space: nowrap; color: var(--text); font-weight: 600; font-family: Consolas, monospace; font-size: 11.5px; background: rgba(0, 0, 0, .25); padding: 1px 6px; border-radius: 5px; }
   .reader .item, .reader .action { margin-top: 0; }
   .after { display: flex; align-items: baseline; gap: 12px; margin: 8px 2px 0; font-size: 11px; color: var(--mute); }
   a.source { white-space: nowrap; color: var(--soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
   .after a.source { margin-left: 0; font-size: 11px; padding: 0; }
-  .after a { margin-left: auto; font-size: 12px; color: var(--soft); cursor: pointer; white-space: nowrap; padding: 2px 0; }
-  .after a:hover { color: var(--text); }
+  .after .link { margin-left: auto; font-size: 12px; color: var(--soft); cursor: pointer; white-space: nowrap; padding: 2px 0; }
+  .after .link:hover { color: var(--text); }
 
   /* What has left the machine. */
   .sent { display: flex; flex-direction: column; padding-bottom: 12px; overflow: hidden; }
@@ -224,7 +239,7 @@
   .back { transition: background .12s, color .12s, transform .12s; }
   .back:hover { background: rgba(255, 255, 255, .08); color: var(--text); }
   .back svg { width: 15px; height: 15px; transition: transform .2s var(--spring); } .back:hover svg { transform: translateX(-2px); }
-  .foot a, .after a, .account a { transition: color .12s; }
+  .foot :is(a, .link), .after .link, .account .link { transition: color .12s; }
   .sent h1 { font-size: 15px; font-weight: 600; margin: 0; }
   .lines { flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 0; list-style: none; background: var(--deep); border-radius: 12px; }
   .lines li { display: grid; grid-template-columns: 38px 1fr auto; column-gap: 8px; align-items: baseline; padding: 8px 12px 8px 14px; overflow: hidden; }
@@ -238,15 +253,198 @@
   .lines .pts { font-size: 12px; font-weight: 600; color: var(--lime); white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
   .lines .asked .about { font-weight: 400; color: var(--soft); }
   .lines .asked .kind { color: var(--mute); }
-  /* A line that has just left: it opens its place and settles in. */
-  .lines li.fresh { animation: line-in .42s cubic-bezier(.2, .8, .2, 1); }
-  .lines li.fresh .about, .lines li.fresh time { animation: line-lit 1.6s ease-out; }
-  @keyframes line-in { from { max-height: 0; padding-top: 0; padding-bottom: 0; opacity: 0; transform: translateY(8px); } to { max-height: 64px; } }
-  @keyframes line-lit { from { color: var(--gold); } }
+  /* A line that has just left slides in from the top with the ones it pushes (see `slideIn`),
+     and keeps a gold edge for a moment: seen once, then gone. */
+  .lines li { position: relative; }
+  .lines li.fresh::before { content: ""; position: absolute; left: 0; top: 7px; bottom: 7px; width: 3px; border-radius: 0 2px 2px 0; background: var(--gold); opacity: 0; animation: line-lit 1.8s ease-out; }
+  @keyframes line-lit { from, 40% { opacity: 1; } }
   .none { flex: 1; display: grid; place-content: center; justify-items: center; gap: 12px; text-align: center; padding: 0 34px; color: var(--soft); background: var(--deep); border-radius: 12px; line-height: 1.5; }
   .none .sign { width: 26px; height: 26px; color: rgba(255, 201, 77, .55); }
   .sent .foot { margin-top: 10px; }
-  .sent .foot code { font: 11px Consolas, monospace; color: var(--soft); }
+  .foot code { font: 11px Consolas, monospace; color: var(--soft); }
+
+  /* The window, redrawn around four places that do not move: the home, what is shared, what
+     has left, the software itself. A feature is one line in one of them (see FEATURES). */
+  .ic { width: 1em; height: 1em; flex: none; fill: none; stroke: currentColor; stroke-width: 1.9; stroke-linecap: round; stroke-linejoin: round; }
+  .tabs { position: relative; flex: none; height: 54px; display: grid; grid-template-columns: repeat(4, 1fr); padding: 0 8px; background: #131129; border-top: 1px solid rgba(255, 255, 255, .06); animation: tabs-in .3s var(--out); }
+  /* The places come up from the bottom when they appear: at the start, and out of the setup. */
+  @keyframes tabs-in { from { opacity: 0; transform: translateY(100%); } }
+  /* What scrolls under the places fades out before it reaches them. */
+  .tabs::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 18px; margin-bottom: 1px; background: linear-gradient(180deg, rgba(21, 18, 48, 0), #151230); pointer-events: none; }
+  .tabs button { position: relative; border: 0; background: none; color: var(--mute); font: 500 10.5px "Segoe UI", sans-serif; letter-spacing: .01em; cursor: pointer; display: grid; justify-items: center; align-content: center; gap: 3px; transition: color .12s; }
+  .tabs button .ic { width: 19px; height: 19px; transition: transform .2s var(--spring); }
+  .tabs button:hover { color: var(--soft); }
+  .tabs button:active .ic { transform: scale(.9); }
+  .tabs button.on { color: var(--gold); }
+  /* The gold line over the place one is in: one line, which slides from a place to the next. */
+  .tabs .here { position: absolute; top: 0; left: 8px; width: calc((100% - 16px) / 4); height: 2px; pointer-events: none; transform: translateX(calc(var(--at, 0) * 100%)); transition: transform .28s var(--out); }
+  .tabs .here::before { content: ""; display: block; width: 22px; height: 2px; margin: 0 auto; border-radius: 0 0 2px 2px; background: var(--gold); }
+  /* Something on the home asks for the player: a still dot, nothing that blinks. It grows in
+     when there is something to see, and shrinks away when there no longer is. */
+  .tabs button::after { content: ""; position: absolute; top: 9px; left: 50%; margin-left: 8px; width: 6px; height: 6px; border-radius: 50%; background: var(--amber); opacity: 0; transform: scale(.3); transition: opacity .2s, transform .25s var(--out); }
+  .tabs button.asks::after { opacity: 1; transform: none; }
+  h1.page { font-size: 16px; font-weight: 600; margin: 6px 2px 2px; letter-spacing: -.005em; }
+  .view > .lead { margin: 0 2px 4px; font-size: 12px; color: var(--mute); line-height: 1.5; text-wrap: pretty; }
+  h2 .ic { width: 14px; height: 14px; margin-right: 7px; color: var(--soft); }
+  h2 .says { margin-left: 8px; text-transform: none; letter-spacing: 0; color: var(--mute); opacity: .8; }
+  h2 b { font-weight: 600; color: var(--soft); }
+
+  /* The home: is it running, is the account linked. */
+  .status { display: block; padding: 3px 14px; }
+  .status .line { display: flex; align-items: center; gap: 11px; padding: 10px 0; min-height: 44px; }
+  .status .line + .line { border-top: 1px solid rgba(255, 255, 255, .06); }
+  .status .line > div { min-width: 0; }
+  .status .detail { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .status .detail:empty { display: none; }
+  .dot.wait { background: var(--mute); box-shadow: 0 0 0 4px rgba(144, 137, 185, .14); }
+  #needs > * { margin-top: 10px; }
+  #needs .update { margin-bottom: 0; }
+  .item.quiet { background: none; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .08); }
+  .item.quiet .name { font-weight: 500; color: var(--soft); }
+  /* The lines switched off have changed since the home was last seen: the recall settles in after the view. */
+  .view[data-in] #off.moved { animation: said .4s var(--out) .22s backwards; }
+  .item .row > .link { font-size: 11.5px; color: var(--soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; white-space: nowrap; }
+  /* What left today, family by family. */
+  .today { background: var(--deep); border-radius: 12px; padding: 3px 14px; }
+  .today .line { display: flex; align-items: baseline; gap: 10px; padding: 9px 0; font-size: 12.5px; }
+  .today .line + .line { border-top: 1px solid rgba(255, 255, 255, .06); }
+  .today .line .ic { width: 14px; height: 14px; color: var(--mute); align-self: center; }
+  .today .fam { width: 62px; flex: none; color: var(--mute); font-size: 11.5px; }
+  .today .said { color: var(--text); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+  .today .said i { font-style: normal; color: var(--mute); }
+  .today .nothing { padding: 12px 0; font-size: 12.5px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
+  .earned { margin-top: 12px; }
+  .soft h2 { margin-top: 14px; } .soft .foot { margin-top: 10px; }
+  .earned .since { margin-left: auto; font-size: 11.5px; color: var(--lime); font-weight: 600; white-space: nowrap; }
+  .earned .line .since { color: var(--lime); }
+
+  /* What is shared: the kinds of line, then the families. */
+  .kinds { display: flex; gap: 6px; margin: 10px 2px 0; flex-wrap: wrap; }
+  .kinds button { display: inline-flex; align-items: center; gap: 5px; font: 500 11px "Segoe UI", sans-serif; color: var(--soft); background: rgba(255, 255, 255, .05); border: 0; border-radius: 99px; padding: 4px 10px; cursor: pointer; transition: background .12s, color .12s; }
+  .kinds button:hover { background: rgba(255, 255, 255, .09); }
+  .kinds button.open { background: rgba(255, 201, 77, .16); color: var(--gold); }
+  .kinds button .counts { width: 15px; height: 15px; font-size: 10px; background: none; }
+  .kind-said { margin: 8px 2px 0; font-size: 12px; color: var(--soft); line-height: 1.5; animation: unfold .24s var(--out); }
+  .kind-said p { margin: 0 0 6px; text-wrap: pretty; } .kind-said b { color: var(--text); font-weight: 600; }
+  .tag { font-size: 10px; font-weight: 500; padding: 2px 7px; border-radius: 99px; white-space: nowrap; }
+  .tag.game { color: #c9b8ff; background: rgba(180, 155, 255, .15); }
+  .tag.own { color: var(--soft); background: rgba(255, 255, 255, .08); }
+  .item .name { flex-wrap: wrap; row-gap: 3px; }
+  .item .fam-ic { display: inline-grid; color: var(--mute); }
+  .item .fam-ic .ic { width: 14px; height: 14px; }
+  .item .row > button.plain { font: inherit; font-size: 11.5px; font-weight: 600; color: var(--soft); background: none; border: 1px solid rgba(255, 255, 255, .18); border-radius: 99px; padding: 4px 11px; cursor: pointer; white-space: nowrap; transition: color .12s, border-color .12s; }
+  .item .row > button.plain:hover { color: var(--text); border-color: rgba(255, 255, 255, .34); }
+
+  /* The journal's filters. */
+  .sent .top { margin-left: 0; }
+  .sent h1 { font-size: 16px; margin: 6px 2px 2px; }
+  .only { display: flex; gap: 6px; margin: 0 0 9px; }
+  .only button { font: 500 11px "Segoe UI", sans-serif; color: var(--mute); background: none; border: 0; border-radius: 99px; padding: 4px 10px; cursor: pointer; transition: background .12s, color .12s; }
+  .only button:hover { color: var(--soft); }
+  .only button.on { color: var(--text); background: rgba(255, 255, 255, .09); }
+  .only .of { display: inline-flex; align-items: center; gap: 5px; color: var(--gold); background: rgba(255, 201, 77, .14); }
+  .only .of:hover { color: var(--gold); background: rgba(255, 201, 77, .2); }
+  .only .of .ic { width: 12px; height: 12px; }
+  .only .of b { font-weight: 400; opacity: .7; margin-left: 2px; }
+
+  /* The first-launch setup: three steps, each on one screen, each one skippable. */
+  .welcome { display: flex; flex-direction: column; padding: 2px 0 14px 18px; }
+  .wz-top, .wz-foot, .wz-after { margin-right: 18px; }
+  .wz-top { display: flex; align-items: center; gap: 10px; min-height: 30px; margin-left: -6px; }
+  .wz-top .back[hidden] + .wz-pips { margin-left: 8px; }
+  .wz-pips { display: inline-flex; gap: 5px; }
+  .wz-pips i { position: relative; width: 18px; height: 4px; border-radius: 99px; background: rgba(255, 255, 255, .12); transition: background .2s, width .3s var(--out); }
+  /* Windows has just been answered: the step's pip turns mint before the setup moves on. */
+  .wz-pips i::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: var(--mint); opacity: 0; transition: opacity .25s; }
+  .wz-pips i.granted::after { opacity: 1; }
+  .wz-pips i.done { background: rgba(255, 201, 77, .5); }
+  .wz-pips i.on { background: var(--gold); width: 28px; }
+  .wz-count { font-size: 11px; color: var(--mute); white-space: nowrap; }
+  .wz-top .link { margin-left: auto; white-space: nowrap; font-size: 12px; color: var(--soft); cursor: pointer; padding: 4px 2px; transition: color .12s; }
+  .wz-top .link:hover, .wz-foot .link:hover { color: var(--text); }
+  .step { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+  /* A step comes from the side one is going to: from the right going on, from the left going back. */
+  .welcome[data-dir] .step :is(.scroll > *, .wz-foot) { animation: rise .32s var(--out) backwards; }
+  .welcome[data-dir="next"] .step :is(.scroll > *, .wz-foot) { animation-name: slide; --from: 14px; } .welcome[data-dir="back"] .step :is(.scroll > *, .wz-foot) { animation-name: slide; --from: -14px; }
+  .step .scroll > :nth-child(2) { animation-delay: .03s; } .step .scroll > :nth-child(3) { animation-delay: .06s; } .step .scroll > :nth-child(n+4), .step .wz-foot { animation-delay: .09s; }
+  .step h1 { font-size: 20px; font-weight: 700; letter-spacing: -.015em; line-height: 1.2; margin: 10px 2px 0; text-wrap: balance; }
+  .step h1 em { font-style: normal; color: var(--gold); }
+  .step .lead { margin: 7px 2px 0; font-size: 13px; color: var(--soft); line-height: 1.5; text-wrap: pretty; }
+  .step .does { margin-top: 16px; }
+  .step .see { display: inline-block; margin: 12px 2px 0; font-size: 12px; color: var(--soft); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; align-self: flex-start; }
+  .step .item { margin-top: 6px; }
+  .step .slot { margin-top: 14px; }
+  .step .slot .account { margin-top: 0; }
+  .welcome .account [data-state="in"] .lead b::before { content: "✓"; color: var(--mint); margin-right: 8px; }
+  .step .heard-ok { display: flex; align-items: center; gap: 11px; margin: 2px 6px 14px; font-size: 12.5px; color: var(--mint); font-weight: 600; }
+  .wz-list { margin-top: 12px; background: var(--deep); border-radius: 12px; padding: 2px 4px 2px 14px; }
+  .wz-list .item { margin: 0; background: none; border-radius: 0; }
+  .wz-list .item + .item { border-top: 1px solid rgba(255, 255, 255, .06); }
+  .wz-list .item .row { padding: 6px 8px 6px 0; }
+  .wz-list .item .what { font-size: 11px; line-height: 1.4; }
+  .wz-list .item .why { padding: 0 8px 10px 0; }
+  .wz-foot { padding-top: 12px; }
+  .wz-foot .action { margin-top: 0; }
+  .wz-foot .under { display: flex; align-items: baseline; gap: 12px; margin: 9px 2px 0; font-size: 11.5px; color: var(--mute); min-height: 1.5em; }
+  .wz-foot .under span { text-wrap: pretty; }
+  .wz-foot .under .link { margin-left: auto; font-size: 12px; color: var(--soft); cursor: pointer; white-space: nowrap; }
+  .wz-after { margin: 10px 20px 0 2px; padding-top: 9px; border-top: 1px solid rgba(255, 255, 255, .06); font-size: 11px; color: var(--mute); line-height: 1.5; text-wrap: pretty; }
+  .wz-after b { color: var(--soft); font-weight: 600; }
+  /* Everything that can be pressed takes the keyboard, and says where the keyboard is in gold. */
+  :focus { outline: none; }
+  :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
+  .item.go:focus-visible, .tabs button:focus-visible, .today .line:focus-visible, .lines:focus-visible, .scroll:focus-visible { outline-offset: -2px; }
+  .view:focus-visible, h1:focus-visible { outline: none; }
+  /* A link that does something here, and opens no page: a button that looks like the link it was. */
+  button.link { position: relative; font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: inherit; }
+  /* What is small to the eye stays wide under the finger: at least 32 pixels to press. */
+  button.link::before, a.source::before, .plain::before, .more::before, .switch::before, .only button::before, .kinds button::before { content: ""; position: absolute; inset: -8px -4px; }
+  a.source, .item .row > button.plain { position: relative; }
+  .more { position: relative; } .more::before { inset: -6px; } .switch::before { inset: -7px -4px; }
+  .only button, .kinds button { position: relative; } .only button::before, .kinds button::before { inset: -5px 0; }
+  .switch { border: 0; padding: 0; font: inherit; }
+  /* A whole line that opens something is one button. */
+  button.item { display: block; width: 100%; padding: 0; border: 0; font: inherit; color: inherit; text-align: left; }
+  .item .body, .item .what { display: block; }
+  .item .row { width: 100%; }
+  /* A view whose main action must stay in sight: what is long scrolls above it, and fades
+     where there is more to read. */
+  .reader, .welcome { overflow: hidden; padding-right: 0; scrollbar-gutter: auto; }
+  .scroll { flex: 1; min-height: 0; overflow-y: auto; padding-right: 12px; scrollbar-gutter: stable; }
+  .scroll[data-more] { -webkit-mask-image: linear-gradient(#000 calc(100% - 30px), transparent); mask-image: linear-gradient(#000 calc(100% - 30px), transparent); }
+  .pinned { position: relative; margin-right: 18px; }
+  .pinned::before { content: "↓"; position: absolute; left: 50%; bottom: 100%; width: 22px; height: 22px; margin: 0 0 2px -11px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; color: var(--soft); background: #2b2853; opacity: 0; transform: translateY(-4px); transition: opacity .2s, transform .2s var(--out); pointer-events: none; }
+  .scroll[data-more] + .pinned::before { opacity: 1; transform: none; }
+  .reader .scroll { display: flex; flex-direction: column; gap: 14px; }
+  .reader .scroll > * { flex: none; }
+  .reader .pinned { display: grid; gap: 9px; padding-top: 12px; }
+  .reader .pinned[hidden] { display: none; }
+  /* The family a group of what is listened to belongs to, beside its own name. */
+  .heard .for .of { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; font-size: 10.5px; font-weight: 500; color: var(--mute); vertical-align: 1px; }
+  .heard .for .of .ic { width: 11px; height: 11px; }
+  .heard .state.later { color: var(--amber); }
+  .heard .for .of { font-style: normal; white-space: nowrap; }
+  .heard .for { white-space: nowrap; }
+  .not-yet { margin: 0 2px; padding: 9px 11px; border-radius: 10px; font-size: 12px; line-height: 1.5; color: var(--soft); background: rgba(240, 168, 67, .1); box-shadow: inset 0 0 0 1px rgba(240, 168, 67, .3); text-wrap: pretty; }
+  /* What left today: each line opens the journal on its family. */
+  .today .line { width: 100%; background: none; border: 0; font: inherit; font-size: 12.5px; color: inherit; text-align: left; cursor: pointer; border-radius: 6px; }
+  .today .line .chev { width: 12px; height: 12px; margin-left: auto; color: var(--mute); opacity: .6; align-self: center; flex: none; transition: transform .2s var(--spring), color .12s, opacity .12s; }
+  .today .line:hover .chev { transform: translateX(3px); color: var(--gold); opacity: 1; }
+  /* Both the listening and the account are missing: one first gesture, the other waits its turn. */
+  #needs:has(#install:not([hidden])) .account .go { color: var(--gold); background: none; box-shadow: inset 0 0 0 1px rgba(255, 201, 77, .5); }
+  #needs:has(#install:not([hidden])) .account .go:active { transform: none; }
+  /* The setup, step by step: the middle of a short step sits in the room it has. */
+  .step .scroll { display: flex; flex-direction: column; }
+  .step .scroll > * { flex: none; }
+  .step .mid { margin: auto 0; padding: 14px 0; }
+  .step .mid .does { margin-top: 14px; }
+  .step .mid .does:first-child { margin-top: 0; }
+  .step .hello { width: 50px; height: 50px; margin: 16px 0 2px; filter: drop-shadow(0 8px 18px rgba(240, 165, 31, .3)); }
+  .step .unread { margin: 12px 2px 0; padding: 9px 11px; border-radius: 10px; font-size: 12px; line-height: 1.5; color: var(--soft); background: rgba(240, 168, 67, .1); box-shadow: inset 0 0 0 1px rgba(240, 168, 67, .3); text-wrap: pretty; }
+  .wz-list .item.own { margin-top: 0; }
+  /* Words or a number that have just changed settle in, once. Last, so that it also replays on
+     what already has an entrance of its own. */
+  .told { animation: said .3s var(--out); }
   @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 </style>
 </head>
@@ -259,123 +457,230 @@
 </svg>
 <header data-tauri-drag-region>
   <svg class="mark" id="mark" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="mark-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc94d"/><stop offset="1" stop-color="#f0a51f"/></linearGradient><mask id="mark-cut"><rect width="100" height="100" fill="#fff"/><g fill="none" stroke="#000" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path class="give" d="M38 74V34M29 43l9-9 9 9"/><path d="M62 54v26M54 72l8 8 8-8"/></g></mask></defs><path class="egg" d="M50 7C71 7 87 43 87 62c0 20-15 32-37 32S13 82 13 62C13 43 29 7 50 7Z" fill="url(#mark-gold)" mask="url(#mark-cut)"/><path class="flash" d="M38 74V34M29 43l9-9 9 9" fill="none" stroke="#5fe3a6" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/></svg><span class="brand">Dofus Community Project</span><span class="grow" data-tauri-drag-region></span>
-  <button id="minimize" title="Réduire">–</button><button id="close" title="Fermer la fenêtre. Le logiciel reste près de l'horloge et ne lit rien tant que Dofus est fermé.">✕</button>
+  <button id="minimize" title="Réduire" aria-label="Réduire la fenêtre">–</button><button id="close" aria-label="Fermer la fenêtre">✕</button>
 </header>
 
-<main class="view" id="home">
-  <div class="update" id="update" hidden>
-    <span class="said" id="update-said">Nouvelle version <b id="update-version"></b></span>
-    <button id="update-go">Mettre à jour</button>
-    <div class="note" id="update-note"></div>
-  </div>
+<main class="view" id="home" data-in="rise" tabindex="-1">
   <div class="status">
-    <span class="dot" id="dot"></span>
-    <div><div class="title" id="state">Démarrage…</div><div class="detail" id="detail"></div></div>
-    <span class="server" id="server" hidden></span>
+    <div class="line">
+      <span class="dot" id="dot"></span>
+      <div><div class="title" id="state">Démarrage…</div><div class="detail" id="detail"></div></div>
+      <span class="server" id="server" hidden></span>
+    </div>
+    <div class="line">
+      <span class="dot" id="account-dot"></span>
+      <div><div class="title" id="account-state">Compte</div><div class="detail" id="account-detail"></div></div>
+    </div>
   </div>
-  <button class="action" id="install" hidden>Autoriser l'écoute</button>
+
+  <!-- What asks for the player, when something does. Nothing here on a quiet day. -->
+  <div id="needs">
+    <div class="update" id="update" hidden>
+      <span class="said" id="update-said">Nouvelle version <b id="update-version"></b></span>
+      <button id="update-go">Mettre à jour</button>
+      <div class="note" id="update-note"></div>
+    </div>
+    <button class="action" id="install" hidden>Autoriser l'écoute</button>
+    <div id="account-home">
+      <div class="account" id="account" hidden>
+        <div data-state="out">
+          <div class="lead"><b>Connecte ton compte pour partager.</b> Sans compte, rien ne part de ton PC : tu ne gagnes pas de points, et les prix au-dessus de ton HDV ne s'affichent pas.</div>
+          <button class="go" id="signin">Se connecter</button>
+          <div class="hint">Ça ouvre le site DCP dans ton navigateur. Tu confirmes là-bas, et le logiciel se connecte.</div>
+        </div>
+        <div data-state="waiting" hidden>
+          <div class="code" id="code"></div>
+          <div class="lead">Une page s'est ouverte dans ton navigateur. Vérifie qu'elle affiche ce code, puis confirme.</div>
+          <div class="links"><button class="link" id="reopen">Rouvrir la page</button><button class="link" id="cancel">Annuler</button></div>
+          <div class="copy" id="copy" hidden>Ton navigateur ne s'est pas ouvert. Ouvre cette adresse toi-même&nbsp;:
+            <div class="row"><code id="address"></code><button id="copy-go">Copier</button></div>
+          </div>
+        </div>
+        <div data-state="in" hidden>
+          <div class="lead"><b>Connecté : <span id="who"></span>.</b></div>
+          <div class="hint">Tes points sont sur ton compte. <button class="link" id="signout">Se déconnecter</button></div>
+        </div>
+        <div class="problem" id="problem" hidden></div>
+      </div>
+    </div>
+    <button class="item go quiet" id="off" hidden>
+      <span class="row"><span class="body"><span class="name" id="off-said"></span><span class="what" id="off-which"></span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
+    </button>
+  </div>
+
+  <h2>Aujourd'hui</h2>
+  <div class="today" id="today"></div>
 
   <div class="earned" id="earned" hidden>
-    <div class="line"><svg class="sign"><use href="#sign"/></svg><b id="kept">0</b><span>points gagnés en partageant</span></div>
+    <div class="line"><svg class="sign"><use href="#sign"/></svg><b id="kept">0</b><span>points gagnés en partageant</span><span class="since" id="since" hidden></span></div>
     <div class="rule" id="access"><svg class="bolt" viewBox="0 0 24 24" aria-hidden="true"><path d="M13.5 2 4.5 13.5h6L9.5 22l10-12.5h-6.2z"/></svg><span id="credit">5</span> accès temps réel sur le site · 10 points = 1 accès</div>
     <div class="soon" id="always">En jeu, les prix au-dessus de ton HDV sont toujours en temps réel.</div>
   </div>
 
-  <div class="account" id="account" hidden>
-    <div data-state="out">
-      <div class="lead"><b>Connecte-toi pour partager.</b> Sans compte, rien ne part de ton PC et tu ne gagnes pas de points.</div>
-      <button class="go" id="signin">Se connecter</button>
-      <div class="hint">Ça ouvre le site DCP dans ton navigateur. Tu confirmes là-bas, et le logiciel se connecte.</div>
-    </div>
-    <div data-state="waiting" hidden>
-      <div class="code" id="code"></div>
-      <div class="lead">Une page s'est ouverte dans ton navigateur. Vérifie qu'elle affiche ce code, puis confirme.</div>
-      <div class="links"><a id="reopen">Rouvrir la page</a><a id="cancel">Annuler</a></div>
-      <div class="copy" id="copy" hidden>Ton navigateur ne s'est pas ouvert. Ouvre cette adresse toi-même&nbsp;:
-        <div class="row"><code id="address"></code><button id="copy-go">Copier</button></div>
-      </div>
-    </div>
-    <div data-state="in" hidden>
-      <div class="lead"><b>Connecté : <span id="who"></span>.</b></div>
-      <div class="hint">Tes points sont sur ton compte. <a id="signout">Se déconnecter</a></div>
-    </div>
-    <div class="problem" id="problem" hidden></div>
-  </div>
-
-  <h2 id="overlay-title">Overlay en jeu <button class="more" title="Ce que c'est">?</button></h2>
-  <div class="about-overlay">
-    <p>Une fenêtre de DCP posée <b>par-dessus le jeu</b>, discrète, à la façon de Discord.</p>
-    <p>Pour savoir où se placer, DCP reconnaît à l'écran les fenêtres de l'HDV et de l'atelier (reconnaissance de pixels). Pour savoir quel objet tu regardes, il s'appuie sur l'écoute passive déjà en place.</p>
-    <p><b>Aucune modification du client</b> : aucun fichier du jeu n'est touché, rien n'est envoyé au jeu.</p>
-  </div>
-  <div class="item" data-switch="overlay_market">
-    <div class="row"><div class="body"><div class="name">HDV</div><div class="what">Les prix des autres joueurs, sur l'objet que tu regardes.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
-    <div class="why">
-      <div class="demo bar"><span class="l">Le moins cher</span><b class="lime">2,39 M</b><i></i><span class="l">Beau jet dès</span><b>3,12 M</b></div>
-      <p>Tu ouvres un objet à l'HDV : une barre s'affiche au-dessus de la fenêtre. Le moins cher du moment, le prix des bons et des beaux jets, les ventes par jour.</p>
-      <p>La barre est dans une fenêtre à part, par-dessus le jeu. Le jeu n'est pas modifié.</p>
-    </div>
-  </div>
-  <div class="item" data-switch="overlay_forge">
-    <div class="row"><div class="body"><div class="name">Forgemagie <span class="chip">bêta</span></div><div class="what">Le % de réussite de chaque rune, avant de cliquer.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
-    <div class="why">
-      <div class="demo runes"><span class="cell"><em>246</em><b class="good">91 %</b></span><span class="cell"><em>59</em><b class="fair">64 %</b></span><span class="cell"><em>7</em><b class="poor">34 %</b></span></div>
-      <p>Sous chaque rune, sa chance de passer, recalculée après chaque rune. Vert ça passe bien, orange c'est moyen, rouge c'est risqué.</p>
-      <p>C'est une bêta : sur les petits objets, les % sont encore approximatifs.</p>
-    </div>
-  </div>
-
-  <h2>Ce que j'envoie <span class="legend"><svg class="sign"><use href="#sign"/></svg> rapporte des points</span></h2>
-  <div class="item" data-switch="share_market">
-    <div class="row"><div class="body"><div class="name">Les prix que je vois à l'HDV <span class="counts" title="Rapporte des points"><svg class="sign"><use href="#sign"/></svg></span></div><div class="what">Ils mettent le site à jour pour les autres joueurs.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
-    <div class="why">
-      <p>Quand tu ouvres un objet, une catégorie ou un cours des ventes, le logiciel partage ce que ton jeu vient de recevoir : des prix, des jets, des ventes. Quand ça apporte du nouveau, tu gagnes des points.</p>
-      <p>Ne partent jamais : ta discussion, le nom de ton personnage, tes identifiants.</p>
-      <p>Éteint : tu ne partages plus rien de l'HDV et tu ne gagnes plus de points avec.</p>
-    </div>
-  </div>
-  <div class="item" data-switch="share_forge">
-    <div class="row"><div class="body"><div class="name">Mes résultats de forgemagie <span class="counts" title="Rapporte des points"><svg class="sign"><use href="#sign"/></svg></span></div><div class="what">Pour que les % soient justes pour tout le monde.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
-    <div class="why">
-      <p>Pour chaque rune jouée : l'objet, la rune, si elle est passée, ce que l'objet a perdu. Rattachés à ton compte pour tes points, jamais affichés avec ton adresse.</p>
-      <p>Ton historique complet reste aussi sur ton PC.</p>
-    </div>
-  </div>
-  <div class="item" data-switch="share_background">
-    <div class="row"><div class="body"><div class="name">La collecte de fond <span class="counts" title="Rapporte des points"><svg class="sign"><use href="#sign"/></svg></span></div><div class="what">Les personnages que ton jeu croise, pour compter les joueurs. 5 points par heure de jeu.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
-    <div class="why">
-      <p>Pendant que tu joues, ton jeu reçoit les personnages présents sur ta carte. Le logiciel en retient le niveau et la classe : c'est ce qui permet au site de dire combien de joueurs a un serveur, de quelles classes, de quels niveaux.</p>
-      <p>Ce qui part, toutes les 10 minutes : ton serveur, tes minutes de jeu, et pour chaque personnage croisé son niveau, sa classe et un code qui évite de le compter deux fois. Jamais son nom, sa guilde, ni ce qu'il dit.</p>
-      <p>En échange : 5 points par heure de jeu, sans limite par jour. Les minutes s'additionnent d'une séance à l'autre.</p>
-      <p>Éteint : rien n'est noté, rien ne part, et tu ne gagnes plus ces points.</p>
-    </div>
-  </div>
-  </div>
-  </div>
-
-  <h2>Mes outils sur le site <span class="legend" style="color:var(--mute)">éteints par défaut</span></h2>
-  <div class="item go" id="tools-open">
-    <div class="row"><div class="body"><div class="name">Achat-revente, forgemagie, bénéfices, journal</div><div class="what">Pour toi seul. Tu choisis outil par outil ce qui est écouté en plus.</div></div><span class="count" id="tools-count">Aucun activé</span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></div>
-  </div>
-
-  <h2>Le logiciel</h2>
-  <div class="item" data-switch="autostart">
-    <div class="row"><div class="body"><div class="name">Lancer avec Windows</div><div class="what">Il attend près de l'horloge. Tant que Dofus est fermé, il ne retient rien.</div></div><span class="switch"></span></div>
-  </div>
-  <div class="item" data-switch="auto_update">
-    <div class="row"><div class="body"><div class="name">Mises à jour automatiques</div><div class="what">Installées au lancement, jamais au milieu d'une session.</div></div><button class="more" title="Ce que ça fait">?</button><span class="switch"></span></div>
-    <div class="why">
-      <p>À chaque lancement, le logiciel regarde s'il existe une nouvelle version. S'il y en a une, il la télécharge, se ferme et se relance à jour, avant de faire quoi que ce soit. Ça prend moins d'une minute.</p>
-      <p>Ensuite il regarde toutes les heures. Si Dofus est fermé, il se met à jour de la même façon. Si tu joues, rien ne redémarre : un bandeau en haut de cette fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.</p>
-      <p>Éteint : le bandeau te prévient, et c'est toi qui cliques. Une mise à jour obligatoire reste obligatoire.</p>
-    </div>
-  </div>
-
   <div class="foot">
-    <div class="links"><a id="journal">Voir tout ce qui est parti</a><a id="heard">Voir ce qui est écouté</a><a id="remove" hidden>Retirer l'écoute</a></div>
-    <div class="about"><span id="version"></span> · Projet de joueurs, sans lien avec Ankama.<br>Le code source est accessible sur <a class="source"></a></div>
+    <div class="links"><button class="link" id="heard-home">Voir ce qui est écouté</button></div>
   </div>
 </main>
+
+<section class="view share" id="share" tabindex="-1" hidden>
+  <h1 class="page" data-name="screen"></h1>
+  <p class="lead">Ce que DCP t'affiche en jeu, ce que tu partages, ce qu'il garde pour toi seul. Rangé par famille, comme les outils du site. Le « ? » dit ce que fait chaque ligne.</p>
+  <div class="kinds" id="kinds"></div>
+  <div class="kind-said" id="kind-said" hidden></div>
+  <div id="families"></div>
+</section>
+
+<section class="view tools" id="tools" tabindex="-1" hidden>
+  <div class="top"><button class="back" id="tools-back" title="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Mon commerce</h1></div>
+  <p class="lead">Quatre outils pour toi seul, qui arrivent sur le site. Chacun a besoin que DCP écoute un peu plus de ton jeu : le « ? » dit quoi.</p>
+  <p class="not-yet">Ces outils ne sont pas encore sur le site. Ce que tu laisses allumé est écouté dès maintenant et gardé sur ton PC, pas ailleurs : 5 000 notes au plus, les plus anciennes effacées d'abord. Ça ne partira vers ton compte que le jour où le site saura le recevoir, et toi seul le verras. Tu le liras alors dans le journal, marqué « pour toi ». Éteindre un outil efface ce qu'il avait gardé.</p>
+  <div id="tool-list"></div>
+  <ul class="does same">
+    <li class="yes">Même écoute passive : rien n'est envoyé au jeu, rien n'y est modifié.</li>
+    <li class="yes">Pour toi seul : rien n'en va dans les prix partagés, et ça ne rapporte pas de points.</li>
+    <li class="no">Éteint, rien de tout ça n'est retenu.</li>
+  </ul>
+</section>
+
+<section class="view sent" id="sent" tabindex="-1" hidden>
+  <h1>Ce qui est parti de ton PC</h1>
+  <p class="lead" style="margin: 0 2px 8px; font-size: 12px; color: var(--mute)">Ligne par ligne, au moment où ça part. Les 200 dernières ici ; le fichier garde 30 à 60 jours, puis oublie le plus ancien.</p>
+  <div class="only" id="only"><button class="of" id="only-family" hidden></button><button class="on" data-only="" aria-pressed="true">Tout</button><button data-only="shared" aria-pressed="false">Partagé</button><button data-only="own" aria-pressed="false">Pour toi</button><button data-only="question" aria-pressed="false">Questions</button></div>
+  <ul class="lines" id="lines" tabindex="0" aria-label="Ce qui est parti, le plus récent en haut" hidden></ul>
+  <div class="none" id="none"><svg class="sign"><use href="#sign"/></svg><span id="none-said"></span></div>
+  <div class="foot">
+    <div class="links"><button class="link" id="file">Ouvrir le fichier</button><button class="link" id="file-earlier" hidden>Le fichier d'avant</button></div>
+  </div>
+</section>
+
+<section class="view soft" id="soft" tabindex="-1" hidden>
+  <h1 class="page">Le logiciel</h1>
+  <h2>Mon compte</h2>
+  <div id="account-soft"></div>
+  <div class="item quiet" id="account-none">
+    <div class="row"><div class="body"><div class="name">Pas de compte connecté</div><div class="what">Ça se fait depuis l'accueil.</div></div><button class="link" id="account-goto">Aller à l'accueil</button></div>
+  </div>
+  <h2>L'écoute</h2>
+  <button class="item go" id="heard">
+    <span class="row"><span class="body"><span class="name">Voir ce qui est écouté</span><span class="what">La liste exacte, selon ce que tu as allumé.</span></span><svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></span>
+  </button>
+  <div class="item" id="remove-row" hidden>
+    <div class="row"><div class="body"><div class="name">Retirer l'écoute</div><div class="what">Windows demande ton accord.</div></div><button class="plain" id="remove">Retirer</button></div>
+  </div>
+  <h2>Démarrage et mises à jour</h2>
+  <div id="soft-list"></div>
+  <div class="foot">
+    <div class="about"><span id="version"></span> · Projet de joueurs, sans lien avec Ankama.<br>Le code source est accessible sur <a class="source"></a><br>Le journal de ce qui part est écrit par <code>crates/app/src/journal.rs</code></div>
+  </div>
+</section>
+
+<section class="view reader" id="reader" hidden>
+  <div class="scroll" id="reader-scroll" tabindex="-1">
+  <div>
+    <div class="top"><button class="back" id="heard-back" title="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="reader-title">Autoriser l'écoute passive</h1></div>
+    <p class="lead" id="reader-lead"></p>
+  </div>
+  <p class="not-yet" id="heard-later" hidden></p>
+  <div class="heard" id="heard-list">
+    <div class="group" data-for="overlay_market share_market">
+      <span class="for">Pour l'HDV<i class="of" data-of="hdv"></i></span><span class="state"></span>
+      <ul><li>les annonces d'un objet que tu ouvres : prix et jets</li><li>son cours des ventes, la liste d'une catégorie</li><li>les prix moyens du jour</li><li>tes annonces et tes objets, pour comparer les tiens</li></ul>
+    </div>
+    <div class="group" data-for="overlay_forge share_forge">
+      <span class="for">Pour la forgemagie<i class="of" data-of="metiers"></i></span><span class="state"></span>
+      <ul><li>l'objet posé à l'atelier</li><li>le résultat de chaque rune</li></ul>
+    </div>
+    <div class="group" data-for="share_background">
+      <span class="for">Pour la collecte de fond<i class="of" data-of="serveurs"></i></span><span class="state"></span>
+      <ul><li>les personnages présents sur ta carte : leur niveau et leur apparence, qui dit leur classe</li><li>le fait que ton jeu tourne, minute par minute</li></ul>
+    </div>
+    <div class="group" data-for="share_fights">
+      <span class="for">Pour tes combats<i class="of" data-of="combats"></i></span><span class="state"></span>
+      <ul><li>pendant un combat : sa carte, les combattants (nom, classe, niveau, apparence), les déplacements, les sorts, les dégâts, le résultat</li><li>en donjon : les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune</li><li>hors donjon : la carte où tu viens d'arriver, oubliée dès la suivante si ce n'est pas un donjon</li><li>ces messages sont gardés entiers : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat</li><li>le serveur de jeu sur lequel tu joues, envoyé avec le combat</li></ul>
+    </div>
+    <div class="group" id="heard-tools" hidden>
+      <span class="for">Pour tes outils<i class="of" data-of="hdv"></i></span><span class="state"></span>
+      <ul id="heard-needs"></ul>
+    </div>
+    <div class="group">
+      <span class="for">Toujours</span><span class="state"></span>
+      <ul><li>le serveur de jeu que tu choisis</li></ul>
+    </div>
+  </div>
+  <ul class="does" data-does></ul>
+  <p class="shown">Le code source est accessible sur <a class="source"></a></p>
+  </div>
+  <!-- What is asked stays in sight, whatever the length of the list above it. -->
+  <div class="pinned" id="reader-pin" hidden>
+    <div class="item" data-switch="autostart" id="reader-start">
+      <div class="row"><div class="body"><div class="name">Lancer avec Windows</div></div><button class="switch" role="switch" aria-checked="false" aria-label="Lancer avec Windows"></button></div>
+    </div>
+    <div id="reader-act">
+      <button class="action" id="allow">Autoriser l'écoute</button>
+      <div class="after"><span id="asked">Windows demande ton accord une fois.</span><button class="link" id="later">Plus tard</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- The first-launch setup. Shown once, on a machine where the software was never in use; never
+     again once ended or skipped. Its lines are the ones of the switches' own view: same list,
+     same words. Each step keeps its action in sight; what is long scrolls above it. -->
+<section class="view welcome" id="welcome" hidden>
+  <div class="wz-top"><button class="back" id="wz-back" title="Étape précédente" aria-label="Étape précédente" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="wz-pips" id="wz-pips" aria-hidden="true"><i></i><i></i><i></i></span><span class="wz-count" id="wz-count"></span><button class="link" id="wz-skip">Passer la configuration</button></div>
+
+  <div class="step" data-step="1">
+    <div class="scroll">
+      <svg class="hello" viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="hello-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc94d"/><stop offset="1" stop-color="#f0a51f"/></linearGradient></defs><path d="M50 7C71 7 87 43 87 62c0 20-15 32-37 32S13 82 13 62C13 43 29 7 50 7Z" fill="url(#hello-gold)"/><g fill="none" stroke="#151230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M38 74V34M29 43l9-9 9 9"/><path d="M62 54v26M54 72l8 8 8-8"/></g></svg>
+      <h1 tabindex="-1">DCP <em>écoute</em> ton jeu. Il n'y touche pas.</h1>
+      <p class="unread" id="wz-unread" hidden>Tes réglages n'ont pas pu être relus sur ce PC. On les reprend ici, et rien n'est écouté d'ici là. L'ancien fichier est gardé à côté, sans y toucher.</p>
+      <p class="lead">DCP fait une écoute passive du réseau de ton PC. Il n'y retient que quelques messages précis de Dofus, selon ce que tu allumes. Le reste est ignoré.</p>
+      <div class="mid">
+        <ul class="does" data-does="first"></ul>
+        <button class="link see" id="wz-heard">Voir la liste exacte de ce qui est écouté</button>
+      </div>
+    </div>
+    <div class="wz-foot pinned">
+      <div class="heard-ok" id="wz-allowed" hidden><span class="dot on"></span>L'écoute est déjà autorisée sur ce PC.</div>
+      <button class="action" id="wz-allow">Autoriser l'écoute</button>
+      <div class="under"><span id="wz-allow-note">Windows demande ton accord une fois.</span><button class="link" id="wz-allow-later">Plus tard</button></div>
+    </div>
+  </div>
+
+  <div class="step" data-step="2" hidden>
+    <div class="scroll">
+      <h1 tabindex="-1">Connecte ton <em>compte</em> DCP</h1>
+      <p class="lead">Ça se passe sur le site, dans ton navigateur. Le logiciel ne voit jamais ton mot de passe : il reçoit un accès propre à cet appareil.</p>
+      <div class="mid">
+        <div id="account-welcome"></div>
+        <ul class="does">
+          <li class="yes">Tes points et tes accès temps réel sont sur ton compte.</li>
+          <li class="yes">Tes combats y arrivent en privé : toi seul les vois.</li>
+        </ul>
+      </div>
+    </div>
+    <div class="wz-foot pinned">
+      <button class="action" id="wz-linked" hidden>Continuer</button>
+      <div class="under"><span id="wz-link-note"></span><button class="link" id="wz-link-later">Plus tard</button></div>
+    </div>
+  </div>
+
+  <div class="step" data-step="3" hidden>
+    <div class="scroll">
+      <h1 tabindex="-1">Choisis ce qui est <em>allumé</em></h1>
+      <p class="lead">Au départ tout est allumé. Éteins ce que tu ne veux pas : le « ? » dit ce que fait chaque ligne.</p>
+      <div class="wz-list" id="wz-list"></div>
+    </div>
+    <div class="wz-foot pinned">
+      <button class="action" id="wz-done">Terminer</button>
+    </div>
+  </div>
+
+  <p class="wz-after" id="wz-after"></p>
+</section>
+
+<nav class="tabs" id="tabs" aria-label="Les endroits du logiciel">
+  <i class="here"></i><button data-go="home" class="on" aria-current="page"><span>Accueil</span></button><button data-go="share"><span data-name="tab"></span></button><button data-go="sent"><span>Journal</span></button><button data-go="soft"><span>Logiciel</span></button>
+</nav>
 <div class="opening done" id="opening">
   <svg viewBox="0 0 100 100" aria-hidden="true"><defs><linearGradient id="opening-gold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffe9a3"/><stop offset=".5" stop-color="#ffc94d"/><stop offset="1" stop-color="#f0a51f"/></linearGradient></defs><path d="M50 7C71 7 87 43 87 62c0 20-15 32-37 32S13 82 13 62C13 43 29 7 50 7Z" fill="url(#opening-gold)"/><g fill="none" stroke="#151230" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"><path d="M38 74V34M29 43l9-9 9 9"/><path d="M62 54v26M54 72l8 8 8-8"/></g></svg>
   <div class="said" id="opening-said">Recherche de mise à jour…</div>
@@ -389,89 +694,131 @@
   <div class="note" id="must-note">Le logiciel se ferme puis se relance, à jour. Ton jeu n'est pas touché.</div>
 </div>
 
-<section class="view reader" id="reader" hidden>
-  <div>
-    <div class="top"><button class="back" id="heard-back" title="Retour" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1 id="reader-title">Autoriser l'écoute passive</h1></div>
-    <p class="lead" id="reader-lead"></p>
-  </div>
-  <div class="heard" id="heard-list">
-    <div class="group" data-for="overlay_market share_market">
-      <span class="for">Pour l'HDV</span><span class="state"></span>
-      <ul><li>les annonces d'un objet que tu ouvres : prix et jets</li><li>son cours des ventes, la liste d'une catégorie</li><li>les prix moyens du jour</li><li>tes annonces et tes objets, pour comparer les tiens</li></ul>
-    </div>
-    <div class="group" data-for="overlay_forge share_forge">
-      <span class="for">Pour la forgemagie</span><span class="state"></span>
-      <ul><li>l'objet posé à l'atelier</li><li>le résultat de chaque rune</li></ul>
-    </div>
-    <div class="group" data-for="share_background">
-      <span class="for">Pour la collecte de fond</span><span class="state"></span>
-      <ul><li>les personnages présents sur ta carte : leur niveau et leur apparence, qui dit leur classe</li><li>le fait que ton jeu tourne, minute par minute</li></ul>
-    </div>
-    <div class="group" id="heard-tools" hidden>
-      <span class="for">Pour tes outils</span><span class="state">écouté</span>
-      <ul id="heard-needs"></ul>
-    </div>
-    <div class="group">
-      <span class="for">Toujours</span><span class="state">écouté</span>
-      <ul><li>le serveur de jeu que tu choisis</li></ul>
-    </div>
-  </div>
-  <ul class="does">
-    <li class="yes">Passive : rien n'est envoyé au jeu, rien n'y est modifié.</li>
-    <li class="no">Jamais retenu : discussion, déplacements, combats, échanges, identifiants, noms des autres joueurs.</li>
-  </ul>
-  <p class="shown" id="asked">Windows demande ton accord une fois.</p>
-  <div class="item" data-switch="autostart" id="reader-start">
-    <div class="row"><div class="body"><div class="name">Lancer avec Windows</div></div><span class="switch"></span></div>
-  </div>
-  <div id="reader-act">
-    <button class="action" id="allow">Autoriser l'écoute</button>
-    <div class="after"><span id="once">Le code source est accessible sur <a class="source"></a></span><a id="later">Plus tard</a></div>
-  </div>
-</section>
-
-<section class="view tools" id="tools" hidden>
-  <div class="top"><button class="back" id="tools-back" title="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Mes outils sur le site</h1></div>
-  <p class="lead">Des outils pour toi seul, sur ton compte. Chacun a besoin que DCP écoute un peu plus de ton jeu. Tu actives outil par outil, et tu vois ce que chacun ajoute.</p>
-  <div id="tool-list"></div>
-  <ul class="does same">
-    <li class="yes">Même écoute passive : rien n'est envoyé au jeu, rien n'y est modifié.</li>
-    <li class="yes">Pour toi seul : rien n'en va dans les prix partagés, et ça ne rapporte pas de points.</li>
-    <li class="no">Éteint, rien de tout ça n'est retenu.</li>
-  </ul>
-  <p class="soon">Ces outils arrivent sur le site. Ce que tu actives est écouté dès maintenant et gardé sur ton PC ; ça part vers ton compte quand le site sait le recevoir, et tu le vois alors dans « Voir tout ce qui est parti », marqué « pour toi ».</p>
-</section>
-
-<section class="view sent" id="sent" hidden>
-  <div class="top"><button class="back" id="back" title="Retour"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><h1>Ce qui est parti de ton PC</h1></div>
-  <ul class="lines" id="lines" hidden></ul>
-  <div class="none" id="none"><svg class="sign"><use href="#sign"/></svg><span>Rien n'est encore parti. Ouvre un objet à l'HDV pour voir la première ligne.</span></div>
-  <div class="foot">
-    <div class="links"><a id="file">Ouvrir le fichier complet</a></div>
-    <div class="about">Le code qui écrit ce journal : <code>crates/app/src/journal.rs</code></div>
-  </div>
-</section>
-
 <script>
   const { invoke } = window.__TAURI__.core, { listen } = window.__TAURI__.event;
   const current = window.__TAURI__.window.getCurrentWindow();
   const byId = (id) => document.getElementById(id);
-  const replay = (node, name) => { node.classList.remove(name); void node.getBoundingClientRect(); node.classList.add(name); };
+  // Nothing moves that nobody sees: not while the window is hidden or reduced, and not for a
+  // player who asked Windows for fewer animations. The window is taken for hidden from the
+  // moment it is closed or reduced here, until it gets the focus or the mouse again.
+  const calm = matchMedia("(prefers-reduced-motion: reduce)");
+  let asleep = document.hidden;
+  const rest = (now) => { asleep = now; document.documentElement.classList.toggle("asleep", now); };
+  rest(asleep);
+  document.addEventListener("visibilitychange", () => rest(document.hidden));
+  for (const sign of ["focus", "pointermove", "pointerdown", "keydown"]) addEventListener(sign, () => { if (asleep && !document.hidden) rest(false); }, true);
+  const still = () => asleep || calm.matches;
+  const replay = (node, name) => { if (still()) return; node.classList.remove(name); void node.getBoundingClientRect(); node.classList.add(name); };
+  // Words that change in place: written, and settled in when they are no longer the same.
+  const say = (node, text) => { if (node.textContent === text) return false; node.textContent = text; replay(node, "told"); return true; };
+  const count = (number) => number.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+  const some = (number, one, many) => `${count(number)} ${number > 1 ? many : one}`;
 
-  // Where the source code is published: the application knows, and opens it.
-  invoke("source", { open: false }).then((address) => {
-    for (const link of document.querySelectorAll("a.source")) {
-      link.textContent = address.replace("https://", "");
-      link.onclick = () => invoke("source", { open: true });
-    }
-  });
+  // The pictograms, drawn on a grid of 24 like the site's.
+  const ICONS = {
+    home: '<path d="M4 11.2l8-7 8 7V19a1 1 0 0 1-1 1h-4.5v-5.5h-5V20H5a1 1 0 0 1-1-1z"/>',
+    switches: '<rect x="2.500" y="6.500" width="19" height="11" rx="5.500"/><circle cx="16" cy="12" r="2.600"/>',
+    journal: '<path d="M6 3.5h10.5a1.5 1.5 0 0 1 1.5 1.500v15.500H7.500A1.500 1.500 0 0 1 6 19z"/><path d="M9.500 8h5M9.500 11.500h5M9.500 15h2.500"/>',
+    software: '<path d="M4 7h8M18 7h2M4 12h2M12 12h8M4 17h9M19 17h1"/><circle cx="15" cy="7" r="2.300"/><circle cx="9" cy="12" r="2.300"/><circle cx="16" cy="17" r="2.300"/>',
+    tag: '<path d="M3.500 12.600V5.500a2 2 0 0 1 2-2h7.100L21 11.900 12.400 20.500z"/><circle cx="8.200" cy="8.200" r="1.400"/>',
+    gauge: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.200-5.200"/>',
+    swords: '<path d="M5 4l10.500 10.500M12.500 17.500l5-5M16.500 16.500L20 20"/><path d="M19 4L8.500 14.500M6.500 12.500l5 5M7.500 16.500L4 20"/>',
+    hammer: '<path d="M14.500 3.500l6 6-3 3-6-6z"/><path d="M12.800 8.200L4 17l3 3 8.800-8.800"/>',
+  };
+  const icon = (name) => `<svg class="ic" viewBox="0 0 24 24" aria-hidden="true">${ICONS[name] || ""}</svg>`;
+  const SIGN = '<svg class="sign"><use href="#sign"/></svg>', CHEVRON = '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>';
 
-  // One view at a time.
-  let view = "home";
-  function go(name) {
-    view = name;
-    for (const part of document.querySelectorAll(".view")) part.hidden = part.id !== name;
-  }
+  // ---------------------------------------------------------------------------------------
+  // Everything the player can switch on, in one place.
+  //
+  // Adding a feature: one entry in FEATURES, under the family it belongs to (a new family is
+  // one entry in FAMILIES). It then shows in the view of the switches, in the first-launch
+  // setup and, when it is off, on the home. What it makes the software listen to is declared
+  // in definitions/listened.json and shown in the "reader" view below, word for word.
+  // ---------------------------------------------------------------------------------------
+
+  // What the view of the switches is called, on its own title and wherever it is named.
+  const NAMES = { screen: "Ce qui est allumé", tab: "Allumé" };
+  for (const named of document.querySelectorAll("[data-name]")) named.textContent = NAMES[named.dataset.name];
+
+  // The families, named as the site names them in its column of tools. `has` says which kinds
+  // of journal line are the family's, `today` what left today for it, from the journal's
+  // counts by kind of line.
+  const notes = (kind) => kind.startsWith("perso-") && kind !== "perso-combat" && kind !== "perso-donjon";
+  const FAMILIES = [
+    { key: "hdv", name: "HDV", says: "l'hôtel de vente", icon: "tag",
+      has: (kind) => ["lots", "cours", "liste", "prix", "question-valeur", "question-liste", "question-cours", "question-exemplaires", "question-annonces"].includes(kind) || (notes(kind) && kind !== "perso-atelier" && kind !== "perso-rune"),
+      today: (left) => [left("lots", "cours", "liste", "prix").lines && some(left("lots", "cours", "liste", "prix").lines, "relevé de prix", "relevés de prix"),
+                        left.notes && some(left.notes, "note pour tes outils", "notes pour tes outils")] },
+    // A character met again after a sending is counted again: these are meetings, not people.
+    { key: "serveurs", name: "Serveurs", says: "le jeu, serveur par serveur", icon: "gauge",
+      has: (kind) => kind === "fond" || kind === "heure",
+      today: (left) => [left("fond").total && some(left("fond").total, "rencontre de personnage", "rencontres de personnages")] },
+    { key: "combats", name: "Combats", says: "à revoir, à battre", icon: "swords",
+      has: (kind) => kind === "perso-combat" || kind === "perso-donjon",
+      today: (left) => [left("perso-combat").lines && some(left("perso-combat").lines, "combat", "combats"), left("perso-donjon").lines && some(left("perso-donjon").lines, "donjon", "donjons")] },
+    { key: "metiers", name: "Métiers", says: "la forgemagie", icon: "hammer",
+      has: (kind) => ["atelier", "clic", "question-lignes", "perso-atelier", "perso-rune"].includes(kind),
+      today: (left) => [left("clic").lines && some(left("clic").lines, "résultat de rune", "résultats de rune")] },
+  ];
+  const familyOf = (key) => FAMILIES.find((family) => family.key === key);
+  for (const of of document.querySelectorAll("[data-of]")) of.innerHTML = icon(familyOf(of.dataset.of).icon) + familyOf(of.dataset.of).name;
+
+  // What a line is: shown in game, shared with everyone (and worth points), or kept for the
+  // player alone. Said once at the top of the view of the switches, and as a mark on each line.
+  const KINDS = {
+    game: { mark: '<span class="tag game">en jeu</span>', label: "En jeu", said: `
+      <p>Une fenêtre de DCP posée <b>par-dessus le jeu</b>, discrète, à la façon de Discord.</p>
+      <p>Pour savoir où se placer, DCP reconnaît à l'écran les fenêtres de l'HDV et de l'atelier (reconnaissance de pixels). Pour savoir quel objet tu regardes, il s'appuie sur l'écoute passive déjà en place.</p>
+      <p><b>Aucune modification du client</b> : aucun fichier du jeu n'est touché, rien n'est envoyé au jeu.</p>` },
+    shared: { mark: `<span class="counts" title="Rapporte des points">${SIGN}</span>`, label: "Rapporte des points", said: `
+      <p>Ce que tu partages sert à tous les joueurs du site. Quand ça apporte du nouveau, tu gagnes des points : <b>10 points = 1 accès</b> temps réel sur le site.</p>` },
+    own: { mark: '<span class="tag own">pour toi</span>', label: "Pour toi seul", said: `
+      <p>Ça va sur ton compte, et toi seul le vois. Rien n'en va dans les prix partagés, et ça ne rapporte pas de points.</p>` },
+  };
+
+  const FEATURES = [
+    { name: "overlay_market", family: "hdv", kind: "game", title: "Les prix au-dessus de ton HDV", what: "Les prix des autres joueurs, sur l'objet que tu regardes.", why: `
+      <div class="demo bar"><span class="l">Le moins cher</span><b class="lime">2,39 M</b><i></i><span class="l">Beau jet dès</span><b>3,12 M</b></div>
+      <p>Tu ouvres un objet à l'HDV : une barre s'affiche au-dessus de la fenêtre. Le moins cher du moment, le prix des bons et des beaux jets, les ventes par jour.</p>
+      <p>La barre est dans une fenêtre à part, par-dessus le jeu. Le jeu n'est pas modifié.</p>` },
+    { name: "share_market", family: "hdv", kind: "shared", title: "Les prix que je vois à l'HDV", what: "Ils mettent le site à jour pour les autres joueurs.", why: `
+      <p>Quand tu ouvres un objet, une catégorie ou un cours des ventes, le logiciel partage ce que ton jeu vient de recevoir : des prix, des jets, des ventes. Quand ça apporte du nouveau, tu gagnes des points.</p>
+      <p>Avec les prix ne partent jamais : ta discussion, le nom de ton personnage, tes identifiants.</p>
+      <p>Éteint : tu ne partages plus rien de l'HDV et tu ne gagnes plus de points avec.</p>` },
+    // Not a switch but a door: the player's own tools have their own view (see TOOLS).
+    { door: "tools", family: "hdv", kind: "own", title: "Mon commerce", what: "Quatre outils pour suivre tes achats et tes ventes, à venir sur le site. Allumés, ils gardent déjà leurs notes sur ton PC." },
+    { name: "share_background", family: "serveurs", kind: "shared", title: "La collecte de fond", what: "Les personnages que ton jeu croise, pour compter les joueurs. 5 points par heure de jeu.", why: `
+      <p>Pendant que tu joues, ton jeu reçoit les personnages présents sur ta carte. Le logiciel en retient le niveau et la classe : c'est ce qui permet au site de dire combien de joueurs a un serveur, de quelles classes, de quels niveaux.</p>
+      <p>Ce qui part, toutes les 10 minutes : ton serveur, tes minutes de jeu, et pour chaque personnage croisé son niveau, sa classe et un code qui évite de le compter deux fois. Jamais son nom, sa guilde, ni ce qu'il dit.</p>
+      <p>En échange : 5 points par heure de jeu, sans limite par jour. Les minutes s'additionnent d'une séance à l'autre.</p>
+      <p>Éteint : rien n'est noté, rien ne part, et tu ne gagnes plus ces points.</p>` },
+    { name: "share_fights", family: "combats", kind: "own", title: "Mes combats", what: "Chaque combat terminé arrive sur ton compte, où tu le revois. Privé tant que tu ne le partages pas.", why: `
+      <p>Pendant un combat, le logiciel garde ce que ton jeu en reçoit : sa carte, les combattants (nom, classe, niveau, apparence), les déplacements, les sorts, les dégâts, le résultat. Le combat fini, il part sur ton compte. Tu le revois sur le site, dans « Mes combats ».</p>
+      <p>Les messages du combat partent entiers, tels que ton jeu les a reçus : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat. Le serveur de jeu sur lequel tu joues part avec le combat.</p>
+      <p>Il arrive en privé : toi seul le vois. Le site garde tes 10 derniers. Garder, nommer, partager, ça se fait sur le site.</p>
+      <p>Le nom des autres joueurs de tes combats part avec le combat. Si tu le partages, tu choisis sur le site si ces noms s'affichent.</p>
+      <p>Un donjon arrive en un seul morceau, avec son temps. Pour ça, en donjon seulement, le logiciel garde aussi les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune. Hors donjon, tes déplacements ne sont pas gardés.</p>
+      <p>Ne partent jamais : ta discussion, et ce qui se passe en dehors de tes combats.</p>
+      <p>Deux limites : si tu fermes le logiciel au milieu d'un donjon, les combats déjà faits de ce donjon sont perdus ; et ce qui ne peut pas partir tout de suite attend sur ton PC (20 au plus) jusqu'à ce que le logiciel joigne le site.</p>
+      <p>Éteint : rien de tes combats n'est gardé ni envoyé, et ce qui attendait de partir est oublié.</p>` },
+    { name: "overlay_forge", family: "metiers", kind: "game", state: "bêta", title: "Le % de chaque rune", what: "En forgemagie, la chance de passer de chaque rune, avant de cliquer.", why: `
+      <div class="demo runes"><span class="cell"><em>246</em><b class="good">91 %</b></span><span class="cell"><em>59</em><b class="fair">64 %</b></span><span class="cell"><em>7</em><b class="poor">34 %</b></span></div>
+      <p>Sous chaque rune, sa chance de passer, recalculée après chaque rune. Vert ça passe bien, orange c'est moyen, rouge c'est risqué.</p>
+      <p>C'est une bêta : sur les petits objets, les % sont encore approximatifs.</p>` },
+    { name: "share_forge", family: "metiers", kind: "shared", title: "Mes résultats de forgemagie", what: "Pour que les % soient justes pour tout le monde.", why: `
+      <p>Pour chaque rune jouée : l'objet, la rune, si elle est passée, ce que l'objet a perdu. Rattachés à ton compte pour tes points, jamais affichés avec ton adresse.</p>
+      <p>Ton historique complet reste aussi sur ton PC.</p>` },
+  ];
+
+  // The software's own switches: its place is the "Le logiciel" view.
+  const SOFTWARE = [
+    { name: "autostart", title: "Lancer avec Windows", what: "Il attend près de l'horloge. Tant que Dofus est fermé, il ne retient rien." },
+    { name: "auto_update", title: "Mises à jour automatiques", what: "Installées au lancement, jamais au milieu d'une session.", why: `
+      <p>À chaque lancement, le logiciel regarde s'il existe une nouvelle version. S'il y en a une, il la télécharge, se ferme et se relance à jour, avant de faire quoi que ce soit. Ça prend moins d'une minute.</p>
+      <p>Ensuite il regarde toutes les heures. Si Dofus est fermé, il se met à jour de la même façon. Si tu joues, rien ne redémarre : un bandeau en haut de l'accueil te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.</p>
+      <p>Éteint : le bandeau te prévient, et c'est toi qui cliques. Une mise à jour obligatoire reste obligatoire.</p>` },
+  ];
 
   // The personal tools of the site: what each makes the software listen to on top of the
   // rest, today, and what it will need that is not listened to yet.
@@ -488,34 +835,186 @@
     { name: "follow_log", title: "Le fil", what: "Le journal de tes opérations, dépenses et recettes, sans que tu aies à le remplir.",
       needs: [], later: [], note: "Rien de plus. Il range ce que tes autres outils ont déjà noté." },
   ];
-  const listed = (lines, more) => `<ul class="needs${more}">${lines.map((line) => `<li>${line}</li>`).join("")}</ul>`;
-  byId("tool-list").innerHTML = TOOLS.map((tool) => `<div class="item" data-switch="${tool.name}">
-    <div class="row"><div class="body"><div class="name">${tool.title} <span class="chip">bientôt</span></div><div class="what">${tool.what}</div></div><button class="more" title="Ce que ça écoute en plus">?</button><span class="switch"></span></div>
-    <div class="why">${tool.note ? `<p>${tool.note}</p>` : `<div class="label">Écouté en plus, pour cet outil</div>${listed(tool.needs, "")}`}${tool.later.length ? `<div class="label">Pas encore écouté</div>${listed(tool.later, " later")}` : ""}</div>
-  </div>`).join("");
 
-  function show(switches) {
-    // What the tools switched on add to what is listened to, each need named once.
-    const chosen = TOOLS.filter((tool) => switches[tool.name]), needs = [...new Set(chosen.flatMap((tool) => tool.needs))];
-    byId("tools-count").textContent = chosen.length ? `${chosen.length} activé${chosen.length > 1 ? "s" : ""}` : "Aucun activé";
-    byId("tools-count").classList.toggle("some", chosen.length > 0);
-    byId("heard-tools").hidden = !needs.length;
-    byId("heard-needs").innerHTML = needs.map((need) => `<li>${need}</li>`).join("");
-    for (const item of document.querySelectorAll("[data-switch]")) item.querySelector(".switch").classList.toggle("on", !!switches[item.dataset.switch]);
-    byId("version").textContent = "v" + switches.version;
-    // What is listened to follows what is switched on.
-    for (const group of document.querySelectorAll(".heard .group[data-for]")) {
-      const on = group.dataset.for.split(" ").some((name) => switches[name]);
-      group.classList.toggle("off", !on);
-      group.querySelector(".state").textContent = on ? "écouté" : "éteint : ignoré";
+  // What the software does and never does, said the same wherever it is said.
+  const DOES = [
+    ["yes", "Passive : rien n'est envoyé au jeu, rien n'y est modifié."],
+    ["no", "Jamais retenu : discussion, échanges, identifiants. En dehors de tes combats et de tes donjons : ni tes déplacements, ni le nom des autres joueurs."],
+  ];
+  const FIRST = ["yes", "Tant que cette configuration n'est pas terminée ou passée, rien de ton jeu n'est retenu et rien n'en part."];
+  for (const list of document.querySelectorAll("[data-does]")) {
+    list.innerHTML = [...DOES, ...(list.dataset.does ? [FIRST] : [])].map(([how, said]) => `<li class="${how}">${said}</li>`).join("");
+  }
+
+  // One line: a switch with its short sentence and, behind the "?", what it does. A line that
+  // opens a view of its own is one button from edge to edge.
+  function item(feature, lead) {
+    const marks = (feature.state ? ` <span class="chip">${feature.state}</span>` : "") + (feature.kind ? " " + KINDS[feature.kind].mark : "");
+    const family = familyOf(feature.family);
+    const front = lead ? `<span class="fam-ic" title="${family ? family.name : "Le logiciel"}">${icon(family ? family.icon : "software")}</span>` : "";
+    const body = `<span class="body"><span class="name">${front}${feature.title}${marks}</span><span class="what">${feature.what}</span></span>`;
+    if (feature.door) return `<button class="item go" data-door="${feature.door}"><span class="row">${body}<span class="count" data-count="${feature.door}"></span>${CHEVRON}</span></button>`;
+    return `<div class="item" data-switch="${feature.name}">
+      <div class="row">${body}${feature.why ? `<button class="more" aria-expanded="false" aria-label="${feature.ask || "Ce que ça fait"} : ${feature.title}" title="${feature.ask || "Ce que ça fait"}">?</button>` : ""}<button class="switch" role="switch" aria-checked="false" aria-label="${feature.title}"></button></div>
+      ${feature.why ? `<div class="why">${feature.why}</div>` : ""}</div>`;
+  }
+  const listed = (lines, more) => `<ul class="needs${more}">${lines.map((line) => `<li>${line}</li>`).join("")}</ul>`;
+
+  byId("families").innerHTML = FAMILIES.map((family) => `<h2>${icon(family.icon)}<b>${family.name}</b><span class="says">${family.says}</span></h2>`
+    + FEATURES.filter((feature) => feature.family === family.key).map((feature) => item(feature)).join("")).join("");
+  // The setup shows the same lines, and with them what the software does at Windows' start.
+  byId("wz-list").innerHTML = [...FEATURES, SOFTWARE[0]].map((feature) => item(feature, true)).join("");
+  byId("soft-list").innerHTML = SOFTWARE.map((feature) => item(feature)).join("");
+  byId("tool-list").innerHTML = TOOLS.map((tool) => item({ ...tool, state: "bientôt", ask: "Ce que ça écoute en plus",
+    why: (tool.note ? `<p>${tool.note}</p>` : `<div class="label">Écouté en plus, pour cet outil</div>${listed(tool.needs, "")}`) + (tool.later.length ? `<div class="label">Pas encore écouté</div>${listed(tool.later, " later")}` : "") })).join("");
+  byId("kinds").innerHTML = Object.entries(KINDS).map(([key, kind]) => `<button data-kind="${key}" aria-expanded="false" aria-controls="kind-said">${key === "shared" ? kind.mark : ""}${kind.label}</button>`).join("");
+  for (const button of byId("kinds").children) {
+    button.onclick = () => {
+      const open = !button.classList.contains("open");
+      for (const other of byId("kinds").children) { other.classList.toggle("open", open && other === button); other.setAttribute("aria-expanded", open && other === button); }
+      const shown = !byId("kind-said").hidden;
+      byId("kind-said").hidden = !open;
+      byId("kind-said").innerHTML = KINDS[button.dataset.kind].said;
+      if (open && shown) replay(byId("kind-said"), "told");
+    };
+  }
+  for (const [name, mark] of [["home", "home"], ["share", "switches"], ["sent", "journal"], ["soft", "software"]]) byId("tabs").querySelector(`[data-go="${name}"]`).insertAdjacentHTML("afterbegin", icon(mark));
+
+  // Where the source code is published: the application knows, and opens it.
+  invoke("source", { open: false }).then((address) => {
+    for (const link of document.querySelectorAll("a.source")) {
+      link.textContent = address.replace("https://", "");
+      link.href = address;
+      // The application opens the page in the player's browser: the window itself goes nowhere.
+      link.onclick = (event) => { event.preventDefault(); invoke("source", { open: true }); };
+    }
+  });
+
+  // One view at a time. Four of them are places, always one click away at the bottom of the
+  // window; the others open from a place and go back to it.
+  const PLACES = ["home", "share", "sent", "soft"], opened = {}, scrolled = {}, openers = {};
+  // Whether what is happening comes from the player's own hand, a click or a key, and not from
+  // news of the game or of the site: only then does the keyboard's focus follow.
+  const byHand = () => !navigator.userActivation || navigator.userActivation.isActive;
+  // Where the keyboard lands in a view: on its way back for a view opened from a place, on the
+  // step's title in the setup, at the top of a place.
+  const landing = (name) => name === "reader" ? byId("heard-back") : name === "tools" ? byId("tools-back") : name === "welcome" ? document.querySelector(".step:not([hidden]) h1") : byId(name);
+  const tabs = [...byId("tabs").querySelectorAll("button")];
+  let view = "home", place = "home";
+  function go(name, from, how) {
+    const was = view, before = PLACES.indexOf(place), at = PLACES.indexOf(name);
+    // A place left for a view it opens is found again as it was, scrolled where it was.
+    if (from) { opened[name] = from; scrolled[from] = byId(from).scrollTop; openers[name] = document.activeElement; }
+    view = name;
+    if (at >= 0) place = name;
+    // How the view comes in says where it comes from: the setup and the window out of it arrive,
+    // a view opened from a place comes from further in, a place from the side it is on.
+    const side = name === was ? "" : how || (from ? "deeper" : name === "welcome" ? "fade" : was === "welcome" ? "rise" : at < 0 ? "fade" : at > before ? "right" : at < before ? "left" : "back");
+    if (side) byId(name).dataset.in = side;
+    if (name === "welcome" && side === "back") delete byId("welcome").dataset.dir; // the step did not change
+    if (was === "home" && name !== "home") byId("off").classList.remove("moved");
+    for (const part of document.querySelectorAll(".view")) part.hidden = part.id !== name;
+    if (name !== was) byId(name).scrollTop = side === "back" ? scrolled[name] || 0 : 0;
+    // The first-launch setup has no other place to go to until it is ended or skipped.
+    byId("tabs").hidden = inSetup();
+    for (const tab of tabs) {
+      tab.classList.toggle("on", tab.dataset.go === place);
+      if (tab.dataset.go === place) tab.setAttribute("aria-current", "page"); else tab.removeAttribute("aria-current");
+    }
+    byId("tabs").style.setProperty("--at", PLACES.indexOf(place));
+    // The keyboard follows: back on what had opened the view just left, or at the top of the new one.
+    if (name !== was && byHand()) {
+      const opener = side === "back" && openers[was];
+      (opener && opener.isConnected && !opener.closest("[hidden]") ? opener : landing(name)).focus({ preventScroll: true });
     }
   }
-  for (const item of document.querySelectorAll("[data-switch]")) {
-    const toggle = item.querySelector(".switch"), more = item.querySelector(".more");
-    toggle.onclick = async () => show(await invoke("switch", { name: item.dataset.switch, on: !toggle.classList.contains("on") }));
-    if (more) more.onclick = () => item.classList.toggle("open");
+  const back = (name) => go(opened[name] || "home", null, "back");
+  // In the first-launch setup, or in a view opened from it.
+  const inSetup = () => view === "welcome" || opened[view] === "welcome";
+  for (const tab of tabs) tab.onclick = () => { if (tab.dataset.go === "sent") filter("", ""); go(tab.dataset.go); if (tab.dataset.go === "sent") lines.scrollTop = 0; };
+
+  let switches = null, signedIn = false, reading = null;
+  function show(now) {
+    const first = !switches;
+    switches = now;
+    // What the tools switched on add to what is listened to, each need named once.
+    const chosen = TOOLS.filter((tool) => now[tool.name]), needs = [...new Set(chosen.flatMap((tool) => tool.needs))];
+    for (const said of document.querySelectorAll('[data-count="tools"]')) {
+      const told = chosen.length ? `${chosen.length} activé${chosen.length > 1 ? "s" : ""}` : "Aucun activé";
+      if (first) said.textContent = told; else say(said, told);
+      said.classList.toggle("some", chosen.length > 0);
+    }
+    byId("heard-tools").hidden = !needs.length;
+    byId("heard-needs").innerHTML = needs.map((need) => `<li>${need}</li>`).join("");
+    for (const line of document.querySelectorAll("[data-switch]")) {
+      const on = !!now[line.dataset.switch];
+      line.querySelector(".switch").classList.toggle("on", on);
+      line.querySelector(".switch").setAttribute("aria-checked", on);
+    }
+    byId("version").textContent = "v" + now.version;
+    showHeard();
+    // The setup not ended, closing the window leaves nothing running that listens: said as it is.
+    byId("close").title = now.welcoming ? "Fermer la fenêtre. La configuration reste à terminer : d'ici là, DCP n'écoute rien et ne se lance pas avec Windows."
+      : "Fermer la fenêtre. Le logiciel reste près de l'horloge et n'écoute rien tant que Dofus est fermé.";
+    byId("wz-unread").hidden = !now.unread;
+    // What is on by default and has been switched off is recalled on the home, without alarm.
+    const off = FEATURES.filter((feature) => feature.name && !now[feature.name]);
+    const which = off.map((feature) => feature.title).join(" · ");
+    // Switched from another view: the home says it has changed the next time it is seen.
+    if (!first && off.length && byId("off-which").textContent !== which) byId("off").classList.add("moved");
+    byId("off").hidden = !off.length;
+    byId("off-said").textContent = off.length > 1 ? `${off.length} lignes éteintes` : "1 ligne éteinte";
+    byId("off-which").textContent = which;
+    // The first-launch setup, as long as it has been neither ended nor skipped.
+    const within = inSetup();
+    if (now.welcoming && !within) { toStep(1); go("welcome"); }
+    if (!now.welcoming && within) { delete opened.reader; delete opened.tools; go("home"); }
+    placeAccount();
+    asks();
   }
+  function wire(root) {
+    for (const line of root.querySelectorAll("[data-switch]")) {
+      const toggle = line.querySelector(".switch"), more = line.querySelector(".more");
+      toggle.onclick = async () => {
+        const on = !toggle.classList.contains("on");
+        show(await invoke("switch", { name: line.dataset.switch, on }));
+        line.classList.toggle("now-off", !on);
+        replay(line, "took");
+      };
+      if (more) more.onclick = () => unfold(line, !line.classList.contains("open"));
+    }
+    for (const door of root.querySelectorAll("[data-door]")) door.onclick = () => go(door.dataset.door, view);
+  }
+  // What a "?" opens, opened or closed.
+  function unfold(line, open) {
+    line.classList.toggle("open", open);
+    line.querySelector(".more").setAttribute("aria-expanded", open);
+  }
+  // What is listened to follows what is switched on. It is only said to be listened to when it
+  // is: not before the listening is allowed, and not before the first-launch setup is over.
+  function showHeard() {
+    if (!switches) return;
+    const later = switches.welcoming ? "Rien de cette liste n'est écouté avant la fin de la configuration."
+      : reading && !reading.connected ? "Rien de cette liste n'est écouté tant que l'écoute n'est pas autorisée." : "";
+    byId("heard-later").hidden = !later;
+    byId("heard-later").textContent = later;
+    for (const group of document.querySelectorAll(".heard .group")) {
+      const on = !group.dataset.for || group.dataset.for.split(" ").some((name) => switches[name]);
+      group.classList.toggle("off", !on);
+      group.querySelector(".state").textContent = !on ? "éteint : ignoré" : later ? "pas encore" : "écouté";
+      group.querySelector(".state").classList.toggle("later", on && !!later);
+    }
+  }
+  wire(document);
   invoke("switches").then(show);
+  // Also when the switches change from somewhere else than this window's own buttons.
+  listen("switches", ({ payload }) => show(payload));
+
+  // The home tab carries a still dot when something there asks for the player.
+  function asks() {
+    const any = !byId("update").hidden || !byId("install").hidden || (byId("account").parentNode.id === "account-home" && !byId("account").hidden);
+    tabs[0].classList.toggle("asks", any);
+  }
 
   // The mark in the header reacts when points come in: once, however the news arrives.
   let bumped = 0;
@@ -525,53 +1024,107 @@
     replay(byId("mark"), "gained");
   }
 
-  // The reader is explained before anything is installed. Put off, the explanation only comes
-  // back when asked for.
-  let lastShared = null, later = false, signedIn = false, reading = null, looking = false;
+  // The state of the listening: said on the home, and explained before anything is installed.
+  let lastShared = null, since = null;
   const LEAD = "DCP fait une écoute passive du réseau de ton PC. Il n'y retient que quelques messages précis de Dofus, ceux de cette liste. Le reste est ignoré.";
   function showReading(now) {
     if (!now.known) return;
+    const before = reading;
     reading = now;
     const said = now.outdated ? "Écoute à mettre à jour" : !now.connected ? "Écoute pas encore autorisée"
-      : now.playing ? "Connecté au jeu" : "En attente du jeu";
+      : now.playing ? "À l'écoute de ton jeu" : "En attente du jeu";
     const changed = byId("state").textContent !== said;
-    byId("dot").className = "dot " + (now.connected ? (now.playing ? "on" : "") : "off");
+    byId("dot").className = "dot " + (now.connected ? (now.playing ? "on" : "wait") : "off");
     byId("state").textContent = said;
     // A change of state is told once: the dot pops, the words settle.
-    if (changed) { byId("state").classList.add("title"); replay(byId("dot"), "pop"); replay(byId("state"), "said"); }
-    byId("detail").textContent = now.outdated ? "Windows te redemande ton accord." : !now.connected ? "Sans elle, le logiciel ne voit pas les prix de ton jeu."
+    if (changed) { replay(byId("dot"), "pop"); replay(byId("state"), "said"); }
+    byId("detail").textContent = now.outdated ? "Windows te redemande ton accord." : !now.connected ? "Sans elle, le logiciel n'entend rien de ton jeu."
       : now.playing ? (now.servers.length ? "" : "Serveur pas reconnu : rien ne part.") : "Lance Dofus, le logiciel le verra.";
     // Several games can be open at once, on one server or more.
     byId("server").hidden = !now.servers.length || !now.connected;
     byId("server").textContent = now.servers.length > 2 ? now.servers.length + " serveurs" : now.servers.join(" · ");
     byId("install").hidden = now.connected;
     byId("install").textContent = byId("allow").textContent = now.outdated ? "Mettre à jour l'écoute" : "Autoriser l'écoute";
-    byId("reader-title").textContent = now.connected ? "Ce qui est écouté" : now.outdated ? "Écoute à mettre à jour" : "Autoriser l'écoute passive";
     byId("reader-lead").textContent = now.outdated ? "La partie de DCP qui écoute a changé de version : Windows te redemande ton accord. Ce qui est écouté ne change pas." : LEAD;
-    // Once allowed, the same screen only tells what is listened to.
-    byId("asked").hidden = byId("reader-start").hidden = byId("reader-act").hidden = now.connected;
-    byId("heard-back").hidden = !now.connected;
-    byId("reader").classList.toggle("told", now.connected);
-    byId("remove").hidden = !now.connected;
-    byId("earned").hidden = !now.connected || !signedIn; // no account: no points to show
-    if (!now.connected && !later && view === "home") go("reader");
-    if (now.connected && view === "reader" && !looking) go("home");
+    showAsking();
+    showHeard();
+    byId("remove-row").hidden = !now.connected;
+    // Allowed a moment ago from the explanation: back to where it was opened from.
+    if (now.connected && before && !before.connected && view === "reader" && opened.reader !== "welcome") back("reader");
+    if (!before || before.connected !== now.connected) showToday();
+    showWelcome();
     // Points just earned: the mark and the count react, once.
     if (lastShared != null && now.shared > lastShared) { bump(); replay(byId("kept"), "up"); }
     lastShared = now.shared;
-    byId("kept").textContent = now.shared.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
-    showAccess();
+    byId("kept").textContent = count(now.shared);
+    showEarned();
+    asks();
   }
-  // What the account can open on the site: the service's own count.
-  function showAccess() {
+  // The explanation asks for the listening only where it is missing and was opened for that:
+  // opened from the first-launch setup, or once allowed, it only tells what is listened to.
+  function showAsking() {
+    const asking = !!reading && !reading.connected && opened.reader !== "welcome";
+    byId("reader-pin").hidden = !asking;
+    // The switch of the start with Windows is shown here to a player who has never been shown it.
+    byId("reader-start").hidden = !switches || switches.introduced;
+    below(byId("reader-scroll"));
+    byId("reader-title").textContent = !asking ? "Ce qui est écouté" : reading.outdated ? "Écoute à mettre à jour" : "Autoriser l'écoute passive";
+  }
+  // What the account has earned, and what it can open on the site: the service's own count.
+  function showEarned() {
+    byId("earned").hidden = !reading || !reading.connected || !signedIn; // no account: no points to show
     const known = signedIn && reading && reading.access != null;
     byId("access").hidden = byId("always").hidden = !known;
-    if (known) byId("credit").textContent = reading.access.toLocaleString("fr-FR");
+    if (known) say(byId("credit"), count(reading.access));
+    // What came in since the software was started, counted from the first count seen.
+    if (reading && since == null) since = reading.shared;
+    const more = reading ? Math.round((reading.shared - since) * 10) / 10 : 0;
+    byId("since").hidden = !(more > 0);
+    say(byId("since"), `+${count(more)} depuis le lancement`);
   }
   listen("reading", ({ payload }) => showReading(payload));
   invoke("reading").then(showReading);
 
+  // What left today, family by family, counted by the journal from the start of the day.
+  let asked = 0, todayDrawn = null, todaySaid = {};
+  async function showToday() {
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    const counts = await invoke("today", { since: start.getTime() / 1000 });
+    const left = (...kinds) => kinds.reduce((all, kind) => ({ lines: all.lines + (counts[kind]?.lines || 0), total: all.total + (counts[kind]?.total || 0) }), { lines: 0, total: 0 });
+    left.notes = Object.entries(counts).filter(([kind]) => notes(kind)).reduce((all, [, one]) => all + one.lines, 0);
+    const told = FAMILIES.map((family) => [family, family.today(left).filter(Boolean)]).filter(([, said]) => said.length);
+    const drawn = told.length
+      ? told.map(([family, said]) => `<button class="line" data-family="${family.key}" title="Voir ces lignes dans le journal">${icon(family.icon)}<span class="fam">${family.name}</span><span class="said">${said.join("<i> · </i>")}</span>${CHEVRON}</button>`).join("")
+      : `<div class="nothing">Rien n'est encore parti aujourd'hui. ${!signedIn ? "Sans compte connecté, rien ne part." : reading && !reading.connected ? "Sans l'écoute, le logiciel n'entend rien de ton jeu." : "Ouvre un objet à l'HDV, ça part tout seul."}</div>`;
+    // Nothing is redrawn when nothing changed; a count that did settles in, so that one sees which.
+    if (drawn === todayDrawn) return;
+    const first = todayDrawn == null, before = todaySaid;
+    todayDrawn = drawn;
+    todaySaid = Object.fromEntries(told.map(([family, said]) => [family.key, said.join()]));
+    // A line that had the keyboard keeps it through the redraw.
+    const held = byId("today").contains(document.activeElement) && document.activeElement.dataset.family;
+    byId("today").innerHTML = drawn;
+    if (held) byId("today").querySelector(`[data-family="${held}"]`)?.focus({ preventScroll: true });
+    if (!first) for (const line of byId("today").querySelectorAll("[data-family]")) if (before[line.dataset.family] !== todaySaid[line.dataset.family]) replay(line.querySelector(".said"), "told");
+  }
+  function soon() { clearTimeout(asked); asked = setTimeout(showToday, 800); }
+  // Each line of the day opens the journal on its family.
+  byId("today").onclick = (event) => {
+    const line = event.target.closest("[data-family]");
+    if (line) { filter("", line.dataset.family); go("sent"); lines.scrollTop = 0; }
+  };
+  showToday();
+  setInterval(showToday, 5 * 60 * 1000); // a new day starts by itself
+  addEventListener("focus", showToday);
+
   // The account: signed out, waiting for the player to confirm in the browser, or signed in.
+  // One block, shown where it is needed: in the first-launch setup, on the home as long as no
+  // account is linked, then with the software's own settings.
+  function placeAccount() {
+    const slot = switches && switches.welcoming ? "account-welcome" : signedIn ? "account-soft" : "account-home";
+    if (byId("account").parentNode.id !== slot) byId(slot).append(byId("account"));
+    byId("account-none").hidden = signedIn;
+  }
   function showAddress(address) {
     byId("copy").hidden = !address;
     byId("address").textContent = byId("address").title = address || "";
@@ -579,17 +1132,27 @@
   }
   function showAccount(account) {
     const state = account.code ? "waiting" : account.email ? "in" : "out";
+    if (signedIn !== (state === "in")) since = null; // the count changes hands: local, or the account's
     signedIn = state === "in";
     byId("account").hidden = false;
     for (const part of byId("account").querySelectorAll("[data-state]")) part.hidden = part.dataset.state !== state;
     byId("code").textContent = account.code || "";
     showAddress(account.address);
     byId("who").textContent = account.email || "";
-    if (reading) byId("earned").hidden = !reading.connected || !signedIn;
     byId("problem").hidden = !account.error;
     byId("problem").textContent = account.error || "";
     byId("signin").disabled = false;
-    showAccess();
+    byId("account-dot").className = "dot " + (signedIn ? "on" : state === "waiting" ? "wait" : "off");
+    // As for the listening: a change of state is told once, the dot pops and the words settle.
+    const linked = signedIn ? "Compte connecté" : state === "waiting" ? "Compte : à confirmer dans ton navigateur" : "Pas de compte connecté";
+    if (byId("account-state").textContent !== linked) { byId("account-state").textContent = linked; replay(byId("account-dot"), "pop"); replay(byId("account-state"), "said"); }
+    byId("account-detail").textContent = signedIn ? account.email : "";
+    byId("account-detail").title = account.email || "";
+    placeAccount();
+    showEarned();
+    showWelcome();
+    showToday();
+    asks();
   }
   listen("account", ({ payload }) => showAccount(payload));
   invoke("account").then(showAccount);
@@ -607,19 +1170,83 @@
   byId("cancel").onclick = () => invoke("cancel_sign_in").then(showAccount);
   byId("signout").onclick = () => invoke("sign_out").then(showAccount);
 
+  // The first-launch setup: what DCP is, the account, what is shared. Each step can be put
+  // off, the whole of it skipped in one click; either way it ends on the home with the
+  // switches as they stand, and it is never shown again.
+  let step = 1, allowing = false, granting = 0;
+  function toStep(to) {
+    byId("welcome").dataset.dir = to > step ? "next" : to < step ? "back" : "rise";
+    step = to;
+    for (const part of document.querySelectorAll(".step")) part.hidden = +part.dataset.step !== step;
+    [...byId("wz-pips").children].forEach((pip, at) => { pip.className = at + 1 === step ? "on" : at + 1 < step ? "done" : ""; });
+    byId("wz-count").textContent = `Étape ${step} sur 3`;
+    byId("wz-back").hidden = step === 1;
+    for (const part of document.querySelectorAll(".step .scroll")) { part.scrollTop = 0; below(part); }
+    showWelcome();
+    if (view === "welcome" && byHand()) landing("welcome").focus({ preventScroll: true });
+  }
+  function showWelcome() {
+    const heard = !!reading && reading.connected;
+    // Windows has been answered: the step's pip says so, then the setup goes on by itself.
+    if (heard && allowing && step === 1) {
+      allowing = false;
+      byId("wz-pips").firstElementChild.classList.add("granted");
+      granting = setTimeout(() => { granting = 0; toStep(2); }, still() ? 0 : 450);
+    }
+    if (granting) return;
+    byId("wz-allowed").hidden = !heard;
+    byId("wz-allow").textContent = heard ? "Continuer" : reading && reading.outdated ? "Mettre à jour l'écoute" : "Autoriser l'écoute";
+    say(byId("wz-allow-note"), heard ? "" : allowing ? "Réponds à la demande de Windows, puis reviens ici." : "Windows demande ton accord une fois.");
+    byId("wz-allow-later").hidden = heard;
+    // The account has just been linked: the way on appears, and settles in.
+    if (signedIn && byId("wz-linked").hidden) { byId("wz-linked").hidden = false; replay(byId("wz-linked"), "told"); }
+    byId("wz-linked").hidden = !signedIn;
+    byId("wz-link-later").hidden = signedIn;
+    const confirming = !byId("account").querySelector('[data-state="waiting"]').hidden;
+    say(byId("wz-link-note"), signedIn ? "" : confirming ? "Le logiciel attend ta confirmation sur le site. Cette fenêtre peut rester ouverte."
+      : "Pas de compte, ou pas maintenant ? Ça se fait aussi plus tard, depuis l'accueil.");
+    // True whatever has been switched off since: skipping keeps the lines of the last step as they stand.
+    byId("wz-after").innerHTML = step === 3
+      ? `Rien n'est figé : ces lignes se retrouvent dans <b>« ${NAMES.screen} »</b>, et le lancement avec Windows dans <b>« Logiciel »</b>.`
+      : `<b>« Passer la configuration »</b> garde les réglages de l'étape 3 tels qu'ils sont (au départ : tout allumé). Tout se change ensuite dans <b>« ${NAMES.screen} »</b>.`;
+  }
+  const welcomed = () => invoke("welcomed").then(show);
+  byId("wz-allow").onclick = () => {
+    if (reading && reading.connected) return toStep(2);
+    // Windows asks now, and only now. The button rests a moment: one request at a time.
+    allowing = true;
+    byId("wz-allow").disabled = true;
+    setTimeout(() => { byId("wz-allow").disabled = false; }, 4000);
+    invoke("capture_service", { install: true });
+    showWelcome();
+  };
+  byId("wz-allow-later").onclick = () => { allowing = false; toStep(2); };
+  byId("wz-linked").onclick = byId("wz-link-later").onclick = () => toStep(3);
+  byId("wz-back").onclick = () => toStep(step - 1);
+  byId("wz-heard").onclick = () => { opened.reader = "welcome"; showAsking(); go("reader", "welcome"); };
+  byId("wz-done").onclick = byId("wz-skip").onclick = welcomed;
+  toStep(1);
+
   // A newer version. At the start the application looks before anything else, behind an
   // opening screen: "à jour" and the window appears, or the new version is downloaded and
-  // the application starts again. Later on it is said in plain sight at the top, installed by
+  // the application starts again. Later on it is said in plain sight on the home, installed by
   // itself when nothing is being played (see the switch), or when the player asks. A version
   // the site no longer takes hides everything else until it is left.
   const UPDATE_NOTE = "Le logiciel se ferme puis se relance, à jour. Ton jeu n'est pas touché.";
-  const opening = byId("opening"), opened = Date.now();
+  const opening = byId("opening"), started = Date.now();
   let leaving = 0;
   // The opening screen stays a short moment at least, so that it does not flash by.
   function leave(ok) {
     if (opening.classList.contains("done") || leaving) return;
     if (ok) { opening.classList.add("ok"); byId("opening-said").textContent = "À jour"; }
-    leaving = setTimeout(() => opening.classList.add("done"), Math.max(ok ? 450 : 0, 900 - (Date.now() - opened)));
+    leaving = setTimeout(() => { opening.classList.add("done"); cover(); arrive(); }, Math.max(ok ? 450 : 0, 900 - (Date.now() - started)));
+  }
+  // The opening screen fades, and what was waiting behind it arrives: its blocks rise once.
+  function arrive() {
+    if (still()) return;
+    const part = byId(view);
+    delete part.dataset.in; void part.getBoundingClientRect();
+    part.dataset.in = view === "welcome" ? "fade" : "rise";
   }
   function showUpdate(newer) {
     newer = newer || {};
@@ -632,6 +1259,7 @@
       opening.classList.remove("done", "ok");
       byId("opening-said").innerHTML = "Mise à jour vers la version <b></b>";
       byId("opening-said").querySelector("b").textContent = newer.version;
+      replay(byId("opening-said"), "told");
       byId("opening-note").textContent = "Le logiciel se relance tout seul dans un instant.";
     } else {
       leave(!newer.version && !newer.required);
@@ -642,12 +1270,20 @@
     byId("update-go").disabled = false;
     byId("update-go").textContent = "Mettre à jour";
     byId("must").hidden = !newer.required;
+    cover();
+    asks();
+  }
+  // Under the opening screen or the update that cannot wait, nothing takes the keyboard.
+  function cover() {
+    const covered = !byId("must").hidden || !opening.classList.contains("done");
+    for (const part of [...document.querySelectorAll(".view"), byId("tabs")]) part.inert = covered;
+    if (!byId("must").hidden && byHand()) byId("must-go").focus();
   }
   listen("update", ({ payload }) => showUpdate(payload));
   invoke("update").then(showUpdate);
   listen("update-progress", ({ payload }) => {
     byId("opening-bar").classList.add("known");
-    byId("opening-bar").firstElementChild.style.width = payload + "%";
+    byId("opening-bar").firstElementChild.style.setProperty("--part", payload / 100);
   });
   async function install(button, note) {
     button.disabled = true;
@@ -671,6 +1307,8 @@
     const row = document.createElement("li"), at = new Date(sent.at * 1000), time = document.createElement("time");
     const [about, kind, server] = ["span", "span", "i"].map((tag) => document.createElement(tag));
     row.className = (sent.question || sent.personal ? "asked" : "") + (fresh ? " fresh" : "");
+    row.dataset.kind = sent.question ? "question" : sent.personal ? "own" : "shared";
+    row.dataset.family = FAMILIES.find((family) => family.has(sent.kind))?.key || "";
     time.textContent = hour.format(at);
     if (at.toDateString() !== new Date().toDateString()) time.append(Object.assign(document.createElement("small"), { textContent: day.format(at) }));
     about.className = "about"; about.textContent = about.title = sent.about;
@@ -679,23 +1317,73 @@
     // On the right: what the line earned, or that it is a question and not something shared.
     const side = document.createElement("span");
     side.className = sent.question || sent.personal ? "tag" : "pts";
-    side.textContent = sent.question ? "question" : sent.personal ? "pour toi" : sent.points ? "+" + sent.points.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) : "";
+    side.textContent = sent.question ? "question" : sent.personal ? "pour toi" : sent.points ? "+" + count(sent.points) : "";
     row.append(side);
     row.append(kind);
     return row;
   }
-  function showLines() { lines.hidden = !lines.children.length; byId("none").hidden = !lines.hidden; }
+  // The filters only hide: the lines are all there, and the file keeps everything. One filter
+  // is the nature of a line (shared, for the player alone, a question); the other, set from
+  // the home's lines of the day, is its family, questions aside unless they are asked for.
+  const NONE = { "": "Rien n'est encore parti. Ouvre un objet à l'HDV pour voir la première ligne.", shared: "Rien de partagé dans les dernières lignes.", own: "Rien pour toi seul dans les dernières lignes.", question: "Aucune question au site dans les dernières lignes." };
+  let only = "", family = "";
+  function showLines() {
+    let any = false;
+    for (const row of lines.children) {
+      const shown = (!family || row.dataset.family === family) && (only ? row.dataset.kind === only : !family || row.dataset.kind !== "question");
+      row.hidden = !shown;
+      any = any || shown;
+    }
+    lines.hidden = !any; byId("none").hidden = any;
+    byId("none-said").textContent = family ? `Rien de ce genre pour ${familyOf(family).name} dans les dernières lignes.` : NONE[only];
+    byId("only").hidden = !lines.children.length;
+  }
+  function filter(kind, of) {
+    only = kind; family = of;
+    for (const button of byId("only").querySelectorAll("[data-only]")) { button.classList.toggle("on", button.dataset.only === only); button.setAttribute("aria-pressed", button.dataset.only === only); }
+    byId("only-family").hidden = !family;
+    if (family) {
+      byId("only-family").innerHTML = `${icon(familyOf(family).icon)}${familyOf(family).name}<b>✕</b>`;
+      byId("only-family").setAttribute("aria-label", `${familyOf(family).name} seulement. Retirer ce filtre`);
+    }
+    showLines();
+  }
+  for (const button of byId("only").querySelectorAll("[data-only]")) {
+    button.onclick = () => {
+      filter(button.dataset.only, family);
+      lines.scrollTop = 0;
+      replay(lines.hidden ? byId("none") : lines, "told");
+    };
+  }
+  byId("only-family").onclick = () => { filter(only, ""); byId("only").querySelector(".on").focus(); };
   invoke("journal").then((sent) => { lines.replaceChildren(...sent.map((one) => line(one, false))); showLines(); });
+  // New lines push the others down. Seen from the top of the list, they slide in together with
+  // the few lines in sight (transform only, nothing is laid out again); anywhere else, they are
+  // simply there. The gold edge of a fresh line is shown once, then the line is like the others.
+  function slideIn(fresh) {
+    const push = fresh.reduce((all, row) => all + row.offsetHeight, 0);
+    if (!push) return;
+    for (const row of lines.children) {
+      if (row.offsetTop > lines.clientHeight) break;
+      const from = { transform: `translateY(${-push}px)` };
+      if (fresh.includes(row)) from.opacity = 0;
+      row.animate([from, { transform: "none" }], { duration: 280, easing: "cubic-bezier(.22, 1, .36, 1)" });
+    }
+  }
   listen("journal", ({ payload }) => {
-    for (const sent of payload) lines.prepend(line(sent, true));
+    const seen = view === "sent" && !still() && !lines.hidden && lines.scrollTop < 4, fresh = payload.map((sent) => line(sent, true));
+    for (const row of fresh) { lines.prepend(row); row.addEventListener("animationend", () => row.classList.remove("fresh"), { once: true }); }
     while (lines.children.length > KEPT) lines.lastElementChild.remove();
     showLines();
+    if (seen) slideIn(fresh);
+    soon();
     if (payload.some((sent) => sent.points)) bump();
   });
 
-  byId("install").onclick = () => { looking = false; go("reader"); };
-  byId("heard").onclick = () => { looking = true; go("reader"); };
-  byId("heard-back").onclick = () => { looking = false; go("home"); };
+  byId("install").onclick = () => { opened.reader = "home"; showAsking(); go("reader", "home"); };
+  byId("heard").onclick = () => { opened.reader = "soft"; showAsking(); go("reader", "soft"); };
+  byId("heard-home").onclick = () => { opened.reader = "home"; showAsking(); go("reader", "home"); };
+  byId("heard-back").onclick = () => back("reader");
   byId("allow").onclick = () => {
     // Windows asks now, and only now. The button rests a moment: one request at a time.
     byId("allow").disabled = true;
@@ -703,16 +1391,37 @@
     invoke("introduced").then(show);
     invoke("capture_service", { install: true });
   };
-  byId("later").onclick = () => { later = true; invoke("introduced").then(show); go("home"); };
-  byId("remove").onclick = () => { later = true; invoke("capture_service", { install: false }); };
-  byId("journal").onclick = () => { go("sent"); lines.scrollTop = 0; };
-  byId("back").onclick = () => go("home");
-  byId("tools-open").onclick = () => go("tools");
-  byId("tools-back").onclick = () => go("home");
-  byId("overlay-title").querySelector(".more").onclick = () => byId("overlay-title").classList.toggle("open");
+  byId("later").onclick = () => { invoke("introduced").then(show); back("reader"); };
+  byId("remove").onclick = () => invoke("capture_service", { install: false });
+  byId("off").onclick = () => go("share");
+  byId("account-goto").onclick = () => go("home");
+  byId("tools-back").onclick = () => back("tools");
   byId("file").onclick = () => invoke("open_journal");
-  byId("minimize").onclick = () => current.minimize();
-  byId("close").onclick = () => current.hide();
+  byId("file-earlier").onclick = () => invoke("open_journal", { earlier: true });
+  // The journal has a file from before the one being written once thirty days have gone by.
+  const showFiles = () => invoke("journal_files").then((some) => { byId("file-earlier").hidden = !some; });
+  showFiles();
+  addEventListener("focus", showFiles);
+  // Escape closes what was opened last: an explanation, then the view opened from a place.
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape" || event.defaultPrevented) return;
+    const part = byId(view), within = document.activeElement.closest(".item.open");
+    const line = within && part.contains(within) ? within : [...part.querySelectorAll(".item.open")].pop();
+    if (line) { unfold(line, false); line.querySelector(".more").focus(); }
+    else if (view === "share" && !byId("kind-said").hidden) byId("kinds").querySelector(".open").click();
+    else if (!PLACES.includes(view) && view !== "welcome") back(view);
+    else return;
+    event.preventDefault();
+  });
+  // A list that scrolls above an action kept in sight says when there is more of it below.
+  function below(part) { part.toggleAttribute("data-more", part.scrollHeight - part.clientHeight - part.scrollTop > 6); }
+  for (const part of document.querySelectorAll(".scroll")) {
+    part.addEventListener("scroll", () => below(part), { passive: true });
+    new ResizeObserver(() => below(part)).observe(part);
+    for (const child of part.children) new ResizeObserver(() => below(part)).observe(child);
+  }
+  byId("minimize").onclick = () => { rest(true); current.minimize(); };
+  byId("close").onclick = () => { rest(true); current.hide(); };
 </script>
 </body>
 </html>

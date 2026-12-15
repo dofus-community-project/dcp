@@ -6,7 +6,7 @@ Projet de joueurs, sans lien avec Ankama. Nous ne garantissons rien sur la posit
 
 ## Ce que c'est
 
-DCP est un site de prix de l'hôtel de vente de Dofus, tenu à jour par les joueurs. Ce logiciel Windows fait une écoute passive de quelques messages que ton jeu reçoit, partage les prix de l'HDV avec le site, et affiche les prix des autres joueurs dans une fenêtre posée par-dessus le jeu.
+DCP est un site de prix de l'hôtel de vente de Dofus, tenu à jour par les joueurs. Ce logiciel Windows fait une écoute passive de quelques messages que ton jeu reçoit, partage les prix de l'HDV avec le site, et affiche les prix des autres joueurs dans une fenêtre posée par-dessus le jeu. Il envoie aussi tes combats sur ton compte, pour que tu les revoies sur le site.
 
 ## Ce qui est écouté
 
@@ -29,7 +29,17 @@ Pour la collecte de fond (si elle est allumée) :
 - les personnages présents sur ta carte : leur niveau et leur apparence, qui dit leur classe ;
 - le fait que ton jeu tourne, minute par minute.
 
-Pour tes outils sur le site (éteints par défaut ; chacun n'ajoute que ce dont il a besoin) :
+Pour tes combats (si « Mes combats » est allumé et ton compte connecté) :
+
+- pendant un combat : sa carte, les combattants (nom, classe, niveau, apparence), les déplacements, les sorts, les dégâts, le résultat ;
+- en donjon : les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune ;
+- hors donjon : la carte où tu viens d'arriver, oubliée dès la suivante si ce n'est pas un donjon ;
+- ces messages sont gardés entiers : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat ;
+- le serveur de jeu sur lequel tu joues, envoyé avec le combat.
+
+Les messages d'un combat changent de nom à chaque mise à jour du jeu : c'est le site qui en donne la liste au logiciel, et le logiciel ne garde que ceux-là, du début à la fin du combat. Les cartes qui font partie d'un donjon viennent aussi du site. Hors donjon, la carte où tu viens d'arriver n'est tenue qu'en mémoire, une seule à la fois : elle sert à savoir d'où tu entres si la suivante est un donjon. Elle n'est jamais écrite sur ton disque, et ne part que comme carte d'entrée d'un donjon.
+
+Pour tes outils sur le site (chacun n'ajoute que ce dont il a besoin ; la configuration du premier lancement les propose allumés comme le reste, et si tu utilisais déjà le logiciel ils restent comme tu les avais laissés) :
 
 - tes achats à l'HDV, tes ventes encaissées pendant que tu joues, et le montant de celles faites en ton absence ;
 - tes mises en vente ;
@@ -41,7 +51,9 @@ Toujours :
 
 - le serveur de jeu que tu choisis.
 
-Les deux interrupteurs d'une famille éteints, ses messages sont ignorés comme le reste.
+Les interrupteurs d'une famille éteints, ses messages sont ignorés comme le reste.
+
+Au premier lancement, le logiciel commence par une configuration en trois étapes : ce qu'il écoute, ton compte, ce qui est allumé. Tant qu'elle n'est ni terminée ni passée, rien de ton jeu n'est écouté, gardé ni envoyé, pas même le serveur de jeu que tu choisis, et le logiciel ne se lance pas avec Windows. Elle ne s'affiche qu'une fois, et jamais si tu utilisais déjà le logiciel. Une exception : si tes réglages ne peuvent pas être relus, le logiciel ne suppose rien de ce que tu avais éteint. Il repasse par la configuration, le dit, et garde l'ancien fichier à côté (`settings.unread.json`, dans le dossier de données). Tout ce qu'elle règle se change ensuite dans « Ce qui est allumé ».
 
 Le logiciel regarde aussi l'écran, dans la zone du jeu seulement, pour savoir où poser son affichage : il y reconnaît les fenêtres de l'HDV et de l'atelier. Rien de l'écran n'est gardé ni envoyé.
 
@@ -57,7 +69,19 @@ Ce que tu partages, avec un interrupteur pour chaque ligne :
 
 Chaque envoi porte le serveur de jeu et l'heure. Du message du jeu, seuls les champs nommés dans `definitions/messages.json` partent, tels que le jeu les a écrits : le logiciel ne calcule rien à la place.
 
-Ce que tes outils notent pour ton compte, si tu en allumes un : les messages de la liste ci-dessus, réduits de la même façon, rangés à part de ce qui est partagé. Ils ne rapportent pas de points. Ils ne partent que lorsque le site dit savoir les recevoir ; d'ici là ils attendent sur ton PC (`personal.jsonl`, dans le dossier de données). Éteindre un outil efface ce qui attendait pour lui.
+Tes combats, si « Mes combats » est allumé (`crates/app/src/fights.rs`) :
+
+- chaque combat terminé part tout seul sur ton compte. Il y arrive en privé : toi seul le vois, tant que tu ne le partages pas sur le site. Le site garde tes 10 derniers ; garder, nommer, partager se font sur le site. Le logiciel n'a ni liste de combats ni lecteur ;
+- un donjon part en un seul morceau à sa sortie : ses combats et, entre eux, la carte et l'heure du serveur de jeu à chaque changement de salle, de la carte d'où tu entres à celle où tu ressors. Si le site ne reconnaît pas le donjon, ses combats partent un par un ;
+- ce qui part, ce sont les messages du combat tels que ton jeu les a reçus, avec l'heure de ton PC pour chacun. Ils ne sont pas réduits comme les prix : c'est le site qui les lit, pour qu'un combat déjà envoyé profite d'une lecture améliorée. En plus de ce qui est cité plus haut, ils portent ce que le jeu y met sur chaque combattant, dont le numéro que le jeu lui donne et ses caractéristiques de combat ;
+- le serveur de jeu sur lequel tu joues part avec chaque combat et chaque donjon, quand le logiciel l'a reconnu ;
+- le nom des combattants en fait partie : le tien, et celui des autres joueurs de tes combats. Quand tu partages un combat, tu choisis sur le site si les noms des autres s'affichent ;
+- ne partent pas : ta discussion, ce qui se passe en dehors de tes combats, tes déplacements hors donjon ;
+- un combat interrompu (jeu fermé, connexion perdue) n'est pas envoyé. Dans un donjon, il n'en reste que son premier message, pour que le site sache que le passage a été coupé ;
+- un combat qui n'a pas pu partir attend dans le dossier de données (`fights`, 20 au plus, les plus anciens effacés d'abord) et repart plus tard. Sans compte connecté, aucun combat n'est gardé ;
+- éteindre « Mes combats » arrête tout : plus rien n'est gardé ni envoyé, et ce qui attendait est effacé. Ça ne rapporte pas de points.
+
+Ce que tes outils notent pour ton compte, si tu en allumes un : les messages de la liste ci-dessus, réduits de la même façon, rangés à part de ce qui est partagé. Ils ne rapportent pas de points. Ces outils ne sont pas encore sur le site : ce qu'un outil allumé note est gardé sur ton PC dès maintenant (`personal.jsonl`, dans le dossier de données, 5 000 notes au plus, les plus anciennes effacées d'abord) et ne part vers ton compte que lorsque le site dit savoir le recevoir. Éteindre un outil efface ce qui attendait pour lui.
 
 Les questions posées au site pour l'affichage en jeu, tant que cet affichage est allumé. Le site répond et n'en garde rien :
 
@@ -68,17 +92,37 @@ Les questions posées au site pour l'affichage en jeu, tant que cet affichage es
 
 Pour le compte : une demande de connexion, qui ne dit rien de toi et ouvre le site dans ton navigateur ; une fois que tu as confirmé sur le site, le logiciel reçoit un accès propre à cet appareil et l'adresse de ton compte, pour l'afficher.
 
-Au démarrage, le logiciel télécharge du site la liste des objets et les empreintes de leurs icônes, pour reconnaître les lignes de l'HDV. Pour les mises à jour, il lit `latest.json` sur la page des versions de ce dépôt. Rien de toi n'est envoyé dans ces deux cas.
+Au démarrage, le logiciel télécharge du site la liste des objets et les empreintes de leurs icônes, pour reconnaître les lignes de l'HDV. Pour les mises à jour, il lit `latest.json` sur la page des versions de ce dépôt. Au démarrage puis toutes les heures, il demande au site la plus ancienne version acceptée et la liste des messages d'un combat (`/v1/software`), et, si « Mes combats » est allumé, la liste des cartes de donjon (`/v1/dungeons/maps`). Rien de toi n'est envoyé dans ces cas.
 
-Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Voir tout ce qui est parti ».
+Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Journal », en bas de la fenêtre. L'accueil en donne le compte du jour, famille par famille ; ce compte est fait sur ton PC, à partir de ce journal. Le fichier du journal (`shared.log`) garde 30 jours de lignes ; il est alors mis de côté (`shared.earlier.log`, à la place du précédent) et un nouveau commence. Il reste donc entre 30 et 60 jours sur ton PC, jamais plus.
+
+## Ce qui reste sur ton PC, et jusqu'où
+
+Tout est dans le dossier de données, et rien n'y grossit sans fin :
+
+| Fichier | Ce que c'est | Limite |
+|---|---|---|
+| `shared.log`, `shared.earlier.log` | le journal de ce qui est parti | 30 à 60 jours, 16 Mo par fichier au plus |
+| `outbox.jsonl` | ce qui attend de partir vers le site | 20 000 relevés ; au-delà, les nouveaux ne sont pas gardés |
+| `held.jsonl` | ce qui a été vu sur un serveur pas encore reconnu | 5 000 relevés, 3 jours |
+| `personal.jsonl` | ce que tes outils ont noté | 5 000 notes, les plus anciennes effacées d'abord |
+| `fights` | les combats qui attendent de partir | 20 combats, 24 Mo |
+| `background.json` | la collecte de fond pas encore envoyée | 72 heures, 5 000 personnages par heure et par serveur |
+| `hosts.json` | l'adresse des serveurs de jeu absents des définitions | une ligne par serveur de jeu |
+| `settings.json`, `settings.unread.json` | tes réglages, et au plus une copie de réglages illisibles | deux fichiers |
+| `items.json`, `icons.json`, `icons-learnt.json`, `tally.json`, `source.salt` | la liste des objets, les empreintes d'icônes, ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus |
+
+`events.log` et `trace.jsonl` n'existent que si tu les demandes (variables d'essai, fichier `trace.on`) : eux n'ont pas de limite.
 
 ## Ce que le logiciel ne fait jamais
 
 - Envoyer quoi que ce soit au jeu : ni clic, ni touche, ni message.
 - Lire ou modifier la mémoire du jeu.
 - Toucher aux fichiers du jeu.
-- Retenir ta discussion, tes déplacements, tes combats, tes échanges, tes identifiants, le nom des autres joueurs.
-- Envoyer le nom de ton personnage ou de ton compte.
+- Retenir ta discussion, tes échanges, tes identifiants.
+- Retenir tes déplacements hors donjon, ou le nom des autres joueurs en dehors de tes combats.
+- Retenir quoi que ce soit de tes combats quand « Mes combats » est éteint.
+- Envoyer le nom de ton compte. Le nom de ton personnage ne part que dans tes combats, dont il fait partie.
 - Envoyer ou garder des images de ton écran.
 - Se relancer pour une mise à jour au milieu de ta session de jeu.
 
@@ -89,10 +133,13 @@ Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Voir tout ce q
 | Quels messages du jeu sont reconnus ? | `definitions/messages.json` : ce qui n'y est pas décrit est ignoré |
 | Comment le réseau est-il écouté ? | `crates/reader/src/capture.rs` : tout ce qui n'est pas la connexion du jeu est écarté dans `parse_segment` |
 | Quelle partie demande les droits d'administrateur ? | `crates/service`, courte exprès : c'est `dcp-reader-service.exe` |
-| Qu'est-ce qui est ignoré quand un interrupteur est éteint ? | `listens_to`, `shares` et `keeps`, dans `crates/app/src/settings.rs` |
+| Qu'est-ce qui est ignoré quand un interrupteur est éteint ? | `listens_to`, `shares`, `keeps` et `records_fights`, dans `crates/app/src/settings.rs` |
+| Qu'est-ce qui retient tout pendant la configuration du premier lancement ? | `welcoming`, dans le même fichier : tant qu'il est vrai, `listens_to`, `notes_background` et `records_fights` répondent non, donc aucun message du jeu n'est retenu, le choix du serveur compris |
+| Où sont rangés les interrupteurs de la fenêtre ? | `FAMILIES` et `FEATURES`, dans `crates/app/ui/main.html` : une fonctionnalité de plus est une ligne de plus dans cette liste |
 | Qu'est-ce qui est écouté, en un seul endroit ? | `definitions/listened.json` : la déclaration que la fenêtre et ce fichier reprennent mot pour mot (un test le vérifie) |
-| Qu'est-ce qui part ? | `crates/app/src/contribute.rs` (ce qui est partagé), `crates/app/src/background.rs` (la collecte de fond), `crates/app/src/personal.rs` (ce que tes outils notent pour ton compte) et `crates/app/src/service.rs` (les questions pour l'affichage en jeu) |
-| Que reste-t-il d'un message avant l'envoi ? | `described`, dans `crates/protocol/src/matcher.rs` |
+| Qu'est-ce qui part ? | `crates/app/src/contribute.rs` (ce qui est partagé), `crates/app/src/background.rs` (la collecte de fond), `crates/app/src/fights.rs` (tes combats), `crates/app/src/personal.rs` (ce que tes outils notent pour ton compte) et `crates/app/src/service.rs` (les questions pour l'affichage en jeu) |
+| Que reste-t-il d'un message avant l'envoi ? | `described`, dans `crates/protocol/src/matcher.rs`. Les messages d'un combat partent entiers : voir `crates/app/src/fights.rs` |
+| Quels messages sont gardés pendant un combat, et où s'arrête un donjon ? | `Recorder::take`, dans `crates/app/src/fights.rs`, avec toutes ses limites en tête de fichier |
 | Où est le journal de ce qui est parti ? | `crates/app/src/journal.rs` |
 | Comment l'écran est-il regardé ? | `crates/locator`, et `follow_game` dans `crates/app/src/main.rs` |
 | Comment se font les mises à jour ? | `crates/app/src/update.rs` |
@@ -103,7 +150,7 @@ Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Voir tout ce q
 Le logiciel regarde dès son lancement, puis toutes les heures, s'il existe une version plus récente sur la page des versions de ce dépôt. Il demande aussi au site quelle est la plus ancienne version qu'il accepte encore.
 
 - Au lancement, une nouvelle version s'installe avant toute autre chose : le logiciel se ferme, l'installeur tourne sans rien demander, le logiciel se relance. Il vient de s'ouvrir, rien n'est interrompu. Un interrupteur, « Mises à jour automatiques », l'éteint.
-- Ensuite, elle s'installe de la même façon seulement si Dofus est fermé. Pendant que tu joues, rien ne redémarre : un bandeau en haut de la fenêtre te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.
+- Ensuite, elle s'installe de la même façon seulement si Dofus est fermé. Pendant que tu joues, rien ne redémarre : un bandeau en haut de l'accueil te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.
 - Une version que le site n'accepte plus doit être quittée : la fenêtre n'affiche plus que la mise à jour à faire, et le site refuse ce que cette version partage.
 
 L'installeur téléchargé n'est accepté que s'il porte la signature du projet (`crates/app/src/update.rs`).
@@ -190,6 +237,7 @@ Variables d'environnement pour les essais :
 |---|---|
 | `DCP_DEBUG` | note dans `events.log` (dossier de données) ce qui est envoyé à l'interface |
 | `DCP_NO_READER` (avec `DCP_DEBUG`) | fait comme si l'écoute n'était pas autorisée, sans toucher au service installé |
+| `DCP_WELCOME` (avec `DCP_DEBUG`) | repasse par la configuration du premier lancement, quels que soient les réglages |
 | `DCP_REPLAY`, `DCP_REPLAY_ADDRESS` | rejoue un enregistrement au lieu d'écouter le jeu ; rien n'en est partagé |
 | `DCP_SERVICE`, `DCP_TOKEN` | une autre adresse pour le site, un autre accès |
 
@@ -197,7 +245,7 @@ Variables d'environnement pour les essais :
 
 Paramètres de Windows, Applications, Dofus Community Project, Désinstaller. Windows demande ton accord pour retirer le service d'écoute, sa règle de pare-feu et son dossier. Le dossier `%LOCALAPPDATA%\DCP` reste, avec ton historique : tu peux le supprimer.
 
-Dans le logiciel, « Retirer l'écoute » enlève seulement le service, sa règle et son dossier.
+Dans le logiciel, « Retirer l'écoute » (dans « Logiciel ») enlève seulement le service, sa règle et son dossier.
 
 ## Licence
 

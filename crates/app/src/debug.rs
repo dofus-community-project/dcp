@@ -8,6 +8,8 @@
 //! - `DCP_NO_READER` (with `DCP_DEBUG`): the capture service is taken as
 //!   missing, or as coming from another release when the value is `outdated`, to see what the
 //!   window says then without touching the service installed on the machine.
+//! - `DCP_WELCOME` (with `DCP_DEBUG`): the first-launch setup is gone through again,
+//!   whatever the settings say.
 //!
 //! The names these variables had in earlier releases (`PLAYER_TOOL_…`) are still accepted.
 

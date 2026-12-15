@@ -110,6 +110,7 @@ fn label(kind: &str) -> Option<&'static str> {
         "perso-rune" => "pour tes outils : la rune et son résultat",
         "perso-combat" => "sur ton compte : toi seul le vois",
         "perso-donjon" => "sur ton compte, en un seul morceau : toi seul le vois",
+        "perso-combat-attente" | "perso-donjon-attente" => "sur ton compte : le jeu vient d'être mis à jour, il s'affichera dès que le site connaîtra la nouvelle version",
         // The window writes "question" in front of these.
         "question-valeur" => "pour l'affichage en jeu : ce qu'il vaut",
         "question-lignes" => "pour l'affichage en jeu : ses lignes",
@@ -266,9 +267,15 @@ impl Journal {
 
     /// A fight, or a whole passage through a dungeon holding `fights` of them, has just been
     /// sent to the player's account (see `fights`). `server` is 0 when it was not recognised.
-    pub fn fights(&self, server: u32, run: bool, fights: u32, bytes: usize) {
+    pub fn fights(&self, server: u32, run: bool, fights: u32, bytes: usize, waiting: bool) {
         let at = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |since| since.as_secs_f64());
-        let kind = if run { "perso-donjon" } else { "perso-combat" };
+        // Waiting: the game has just been updated, and the site shows it once it reads the new version.
+        let kind = match (run, waiting) {
+            (false, false) => "perso-combat",
+            (true, false) => "perso-donjon",
+            (false, true) => "perso-combat-attente",
+            (true, true) => "perso-donjon-attente",
+        };
         self.add(vec![Line { id: 0, at, kind: kind.to_owned(), reference: u64::from(fights), server, bytes, item: None, points: None }]);
     }
 
@@ -389,9 +396,9 @@ impl Journal {
             ("perso-banque", _) => format!("Ta banque ({} objets)", grouped(line.reference)),
             ("perso-stock", _) => format!("Un stock ({} objets)", grouped(line.reference)),
             ("perso-fiche", _) => "Tes kamas".to_owned(),
-            ("perso-combat", _) => "Un combat".to_owned(),
-            ("perso-donjon", _) if line.reference == 1 => "Un donjon (1 combat)".to_owned(),
-            ("perso-donjon", _) => format!("Un donjon ({} combats)", line.reference),
+            ("perso-combat" | "perso-combat-attente", _) => "Un combat".to_owned(),
+            ("perso-donjon" | "perso-donjon-attente", _) if line.reference == 1 => "Un donjon (1 combat)".to_owned(),
+            ("perso-donjon" | "perso-donjon-attente", _) => format!("Un donjon ({} combats)", line.reference),
             ("perso-ventes-absence", _) => format!("Ventes en ton absence ({})", line.reference),
             ("perso-annonce-changee" | "perso-annonce-retiree", _) => "Ton annonce".to_owned(),
             ("question-annonces" | "perso-annonces", _) if line.reference == 1 => "Ton annonce".to_owned(),
@@ -598,7 +605,7 @@ mod tests {
         }
         journal.background(290, 12, 5.0);
         journal.background(290, 30, 0.0);
-        journal.fights(290, true, 4, 100);
+        journal.fights(290, true, 4, 100, false);
         let counted = |journal: &Journal| {
             let counts = journal.since(now() - 3600.0);
             (counts["lots"], counts["fond"], counts["heure"].lines, counts["perso-donjon"], counts.get("question-valeur").copied())

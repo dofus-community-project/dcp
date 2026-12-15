@@ -18,6 +18,14 @@
 //!   the map a dungeon is entered from, should the next one be inside a dungeon. It is never
 //!   written to disk, and never sent otherwise.
 //!
+//! Just after an update of the game, the site does not list the new names yet: it learns them
+//! from the first fights it is sent. A fight is then recognised by the shape of its opening and
+//! closing messages, and a change of map by the shape of the clock that follows it (see
+//! `shapes`). Every message of such a fight is held, but only what the game says during fights
+//! alone leaves (`shapes::sendable`), marked as of a version the site does not read yet. The
+//! site keeps it and shows it once it has learnt the version. The names of the changes of map
+//! are learnt the same way, from a first dungeon.
+//!
 //! A passage through a dungeon runs from the map before its first map to the first map outside
 //! it, with the clock that follows. It is also closed where it stands when it reaches a bound
 //! (`PASSAGE_LASTS`, `PASSAGE_FRAMES`, `PASSAGE_BYTES`) or when its connection has said nothing
@@ -47,6 +55,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::journal::Journal;
 use crate::settings::Shared;
+use crate::shapes;
 
 /// One message at most, as the site takes it (400 000 signs once encoded).
 const BODY_BYTES: usize = 300_000;
@@ -153,12 +162,39 @@ struct Entry {
     /// How many whole fights it holds.
     fights: u32,
     frames: Vec<Sent>,
+    /// Recognised by its shape: the site does not read this version of the game yet, or (a
+    /// passage) does not name its changes of map yet.
+    #[serde(default)]
+    unread: bool,
+    /// Every message of its fights is still held: what may leave of them is decided when it
+    /// leaves (`shapes::sendable`).
+    #[serde(default)]
+    whole: bool,
+    /// The names of the two messages of a change of map, recognised by their shape.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    place: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    clock: Option<String>,
+}
+
+/// A message of an entry, its body decoded, as `shapes::sendable` looks at it.
+struct Decoded(String, Vec<u8>);
+
+impl shapes::Held for Decoded {
+    fn kind(&self) -> &str {
+        &self.0
+    }
+
+    fn body(&self) -> &[u8] {
+        &self.1
+    }
 }
 
 impl Entry {
     fn of(run: bool, at: u64, server: u32, table: &Table, fights: u32, frames: &[Frame]) -> Self {
         let frames = frames.iter().map(|frame| Sent { t: frame.at as f64 / 1000.0, kind: frame.kind.clone(), body: base64::engine::general_purpose::STANDARD.encode(&frame.body) }).collect();
-        Self { run, at, server, start: table.start.clone(), end: table.end.clone(), fights, frames }
+        let unread = table.game.is_empty();
+        Self { run, at, server, start: table.start.clone(), end: table.end.clone(), fights, frames, unread, whole: unread, place: None, clock: None }
     }
 
     /// The whole fights of a passage, each as an entry of its own.
@@ -171,18 +207,59 @@ impl Entry {
             } else if let Some(frames) = current.as_mut() {
                 frames.push(frame.clone());
                 if frame.kind == self.end {
-                    found.push(Entry { run: false, fights: 1, frames: current.take().unwrap_or_default(), start: self.start.clone(), end: self.end.clone(), ..*self });
+                    found.push(Entry { run: false, fights: 1, frames: current.take().unwrap_or_default(), start: self.start.clone(), end: self.end.clone(), place: None, clock: None, ..*self });
                 }
             }
         }
         found
     }
 
-    /// What is sent: the frames, and the game server they were read on when it is known.
+    /// Of a fight held whole, only what the game says during fights alone stays (see `shapes`);
+    /// between fights, only the changes of map. `outside`: the type names heard outside fights.
+    fn sift(&mut self, outside: &HashSet<String>) {
+        if !self.whole {
+            return;
+        }
+        let decode = |frame: &Sent| Decoded(frame.kind.clone(), base64::engine::general_purpose::STANDARD.decode(&frame.body).unwrap_or_default());
+        let mut kept = vec![false; self.frames.len()];
+        let mut opened: Option<usize> = None;
+        for (at, frame) in self.frames.iter().enumerate() {
+            if frame.kind == self.start {
+                opened = Some(at);
+                kept[at] = true; // an opening alone says that a fight was cut
+            } else if let (Some(from), true) = (opened, frame.kind == self.end) {
+                let fight: Vec<Decoded> = self.frames[from..=at].iter().map(decode).collect();
+                for (step, sendable) in shapes::sendable(&fight, outside).into_iter().enumerate() {
+                    kept[from + step] = sendable;
+                }
+                opened = None;
+            } else if opened.is_none() {
+                kept[at] = Some(&frame.kind) == self.place.as_ref() || Some(&frame.kind) == self.clock.as_ref();
+            }
+        }
+        let mut keep = kept.into_iter();
+        self.frames.retain(|_| keep.next().unwrap_or(false));
+        self.whole = false;
+    }
+
+    /// The site now names this version: only the messages it lists stay, and the changes of map.
+    fn named(&mut self, table: &Table) {
+        let (place, clock) = (self.place.clone(), self.clock.clone());
+        self.frames.retain(|frame| table.types.contains(&frame.kind) || Some(&frame.kind) == place.as_ref() || Some(&frame.kind) == clock.as_ref());
+        self.whole = false;
+        // A passage whose changes of map the site does not name yet stays to be learnt.
+        self.unread = self.run && !(table.place.is_some() && table.clock.is_some());
+    }
+
+    /// What is sent: the frames, the game server they were read on when it is known, and
+    /// whether the site is yet to learn this version of the game.
     fn told(&self) -> String {
         let mut told = serde_json::json!({ "frames": self.frames });
         if self.server != 0 {
             told["server"] = self.server.into();
+        }
+        if self.unread {
+            told["unread"] = true.into();
         }
         told.to_string()
     }
@@ -208,6 +285,14 @@ impl Fight {
             return;
         }
         self.frames.push(frame);
+    }
+
+    /// A message of a fight recognised by its shape: every one is held, within the same bounds,
+    /// except one larger than the site takes, which cannot be of the fight.
+    fn hold(&mut self, frame: Frame) {
+        if frame.body.len() <= BODY_BYTES {
+            self.push(frame);
+        }
     }
 }
 
@@ -240,7 +325,8 @@ impl Passage {
 /// What is followed of one connection of the game.
 #[derive(Default)]
 struct Recorder {
-    /// The version of the game this connection speaks, once a fight has shown it.
+    /// The version of the game this connection speaks, once a fight has shown it. One the site
+    /// does not name yet has no `game`: its names are those this connection has shown.
     table: Option<Arc<Table>>,
     server: u32,
     fight: Option<Fight>,
@@ -251,6 +337,11 @@ struct Recorder {
     outside: Vec<Frame>,
     /// The clock that follows the last change of map is still to come.
     clock_wanted: bool,
+    /// Outside fights, while the changes of map are known by their shape: the last message,
+    /// when it has the shape of an arrival on a map. It is one if a clock follows.
+    arrival: Option<Frame>,
+    /// The names of the two messages of a change of map, once recognised by their shape.
+    trip: Option<(String, String)>,
     /// When this connection last said anything.
     heard: u64,
 }
@@ -264,51 +355,106 @@ fn map_of(body: &[u8]) -> Option<u64> {
 }
 
 impl Recorder {
+    /// The version of this connection when the site names it.
+    fn named(&self) -> Option<&Arc<Table>> {
+        self.table.as_ref().filter(|table| !table.game.is_empty())
+    }
+
     /// A message of this connection. What it closes is added to `closed`.
     fn take(&mut self, known: &Known, at: u64, kind: &str, body: &[u8], closed: &mut Vec<Entry>) {
         self.heard = at;
         // The version of the game: the one whose fights this connection opens, and until it
         // has opened one, the newest the site knows.
         let mut table = self.table.clone().or_else(|| known.tables.first().cloned());
-        if !table.as_ref().is_some_and(|table| table.start == kind) {
+        // A version not named yet is left as soon as the site names its fights.
+        if !table.as_ref().is_some_and(|table| table.start == kind && !table.game.is_empty()) {
             if let Some(other) = known.tables.iter().find(|table| table.start == kind) {
                 // Another version than was thought: nothing followed so far can be trusted.
                 *self = Self { server: self.server, heard: at, ..Self::default() };
                 table = Some(other.clone());
+            } else if self.named().is_none() && self.fight.is_none() && body.len() <= BODY_BYTES && shapes::is_start(body) {
+                // The game has been updated: a fight of a version the site does not name yet.
+                let end = self.table.as_ref().map(|table| table.end.clone()).unwrap_or_default();
+                table = Some(Arc::new(Table { game: String::new(), start: kind.to_owned(), end, place: None, clock: None, types: HashSet::new() }));
             }
         }
-        let Some(table) = table else {
+        let Some(mut table) = table else {
             return;
         };
-        if !table.types.contains(kind) {
-            return;
-        }
-        // A passage that has lasted too long is closed where it stands.
-        if self.passage.as_ref().is_some_and(|passage| at.saturating_sub(passage.opened) > PASSAGE_LASTS) {
-            self.leave(at, &table, closed);
-            self.passage.take().and_then(|passage| passage.closed(at, self.server, &table)).into_iter().for_each(|entry| closed.push(entry));
-        }
+        let unread = table.game.is_empty();
         let frame = || Frame { at, kind: kind.to_owned(), body: body.to_vec() };
-        if kind == table.start {
+        if kind == table.start && (!unread || shapes::is_start(body)) {
+            self.expire(at, &table, closed);
             self.table = Some(table.clone());
             self.leave(at, &table, closed);
             self.cut();
             self.clock_wanted = false;
+            self.arrival = None;
             self.fight = Some(Fight { frames: vec![frame()], bytes: body.len(), over: body.len() > BODY_BYTES });
-        } else if let Some(fight) = self.fight.as_mut() {
+            return;
+        }
+        if unread {
+            if let Some(fight) = self.fight.as_mut() {
+                // Every message of the fight is held: what leaves of it is decided when it leaves.
+                fight.hold(frame());
+                if shapes::is_end(body) {
+                    if table.end != kind {
+                        table = Arc::new(Table { end: kind.to_owned(), ..(*table).clone() });
+                        self.table = Some(table.clone());
+                    }
+                    self.ended(at, &table, closed);
+                }
+                return;
+            }
+        } else if self.fight.is_some() {
+            if !table.types.contains(kind) {
+                return;
+            }
+            self.expire(at, &table, closed);
             // A fight is read without the changes of map.
             if table.place.as_deref() == Some(kind) || table.clock.as_deref() == Some(kind) {
                 return;
             }
+            let Some(fight) = self.fight.as_mut() else {
+                return;
+            };
             fight.push(frame());
             if kind == table.end {
                 self.ended(at, &table, closed);
             }
-        } else if table.place.as_deref() == Some(kind) {
+            return;
+        }
+        // Outside fights: the changes of map, by their names when the site gives them for this
+        // connection's version (or, before it has opened a fight, for the newest version),
+        // otherwise by their shape.
+        let named = self.named().or(if self.table.is_none() { known.tables.first() } else { None }).filter(|table| table.place.is_some() && table.clock.is_some()).cloned();
+        let (place, mut clock) = named.as_ref().map_or((false, false), |table| (table.place.as_deref() == Some(kind), table.clock.as_deref() == Some(kind)));
+        let arrival = self.arrival.take();
+        if !place && !clock && self.named().is_none_or(|table| table.place.is_none() || table.clock.is_none()) {
+            if body.len() <= BODY_BYTES && shapes::is_place(body) {
+                self.arrival = Some(frame());
+                return;
+            }
+            let Some(arrival) = arrival.filter(|_| shapes::is_clock(body, at)) else {
+                return;
+            };
+            self.trip = Some((arrival.kind.clone(), kind.to_owned()));
+            self.expire(at, &table, closed);
+            if let Some(map) = map_of(&arrival.body) {
+                self.arrived(known.maps.get(&map).copied(), arrival, &table, closed);
+            }
+            clock = true;
+        } else if place || clock {
+            self.expire(at, &table, closed);
+        }
+        if !place && !clock {
+            return;
+        }
+        if place {
             if let Some(map) = map_of(body).filter(|_| body.len() <= BODY_BYTES) {
                 self.arrived(known.maps.get(&map).copied(), frame(), &table, closed);
             }
-        } else if table.clock.as_deref() == Some(kind) && std::mem::take(&mut self.clock_wanted) && body.len() <= BODY_BYTES {
+        } else if std::mem::take(&mut self.clock_wanted) && body.len() <= BODY_BYTES {
             // The clock goes with the map just arrived on, wherever that map was noted.
             if let Some(passage) = self.passage.as_mut() {
                 passage.push(frame());
@@ -317,9 +463,31 @@ impl Recorder {
             }
             if let Some(mut left) = self.leaving.take() {
                 left.push(frame());
-                closed.extend(left.closed(at, self.server, &table));
+                closed.extend(self.closed(left, at, &table));
             }
         }
+    }
+
+    /// A passage that has lasted too long is closed where it stands.
+    fn expire(&mut self, at: u64, table: &Table, closed: &mut Vec<Entry>) {
+        if self.passage.as_ref().is_some_and(|passage| at.saturating_sub(passage.opened) > PASSAGE_LASTS) {
+            self.leave(at, table, closed);
+            if let Some(passage) = self.passage.take() {
+                closed.extend(self.closed(passage, at, table));
+            }
+        }
+    }
+
+    /// A passage as it is sent, when it holds a whole fight, with the names of its changes of
+    /// map when they were recognised by their shape.
+    fn closed(&self, passage: Passage, at: u64, table: &Table) -> Option<Entry> {
+        let mut entry = passage.closed(at, self.server, table)?;
+        let named = self.named().is_some_and(|table| table.place.is_some() && table.clock.is_some());
+        if let (false, Some((place, clock))) = (named, &self.trip) {
+            (entry.place, entry.clock) = (Some(place.clone()), Some(clock.clone()));
+            entry.unread = true;
+        }
+        Some(entry)
     }
 
     /// The fight being played has ended.
@@ -337,7 +505,7 @@ impl Recorder {
             passage.frames.extend(fight.frames);
             passage.fights += 1;
             if passage.full() {
-                closed.extend(self.passage.take().and_then(|passage| passage.closed(at, self.server, table)));
+                closed.extend(self.passage.take().and_then(|passage| self.closed(passage, at, table)));
             }
         } else {
             closed.push(Entry::of(false, at, self.server, table, 1, &fight.frames));
@@ -353,7 +521,7 @@ impl Recorder {
             (Some(passage), Some(dungeon)) if passage.dungeon == dungeon => {
                 passage.push(frame);
                 if passage.full() {
-                    closed.extend(self.passage.take().and_then(|passage| passage.closed(at, self.server, table)));
+                    closed.extend(self.passage.take().and_then(|passage| self.closed(passage, at, table)));
                 }
             }
             (Some(passage), _) => {
@@ -377,7 +545,7 @@ impl Recorder {
 
     /// The passage that was waiting for its last clock is closed without it.
     fn leave(&mut self, at: u64, table: &Table, closed: &mut Vec<Entry>) {
-        closed.extend(self.leaving.take().and_then(|left| left.closed(at, self.server, table)));
+        closed.extend(self.leaving.take().and_then(|left| self.closed(left, at, table)));
     }
 
     /// The fight being played will never end: it is dropped. Inside a passage its opening
@@ -396,7 +564,7 @@ impl Recorder {
         };
         self.cut();
         self.leave(at, &table, closed);
-        closed.extend(self.passage.take().and_then(|passage| passage.closed(at, self.server, &table)));
+        closed.extend(self.passage.take().and_then(|passage| self.closed(passage, at, &table)));
     }
 }
 
@@ -506,6 +674,10 @@ struct Inner {
     known: Known,
     recorders: HashMap<(Ipv4Addr, u16), Recorder>,
     store: Store,
+    /// The type names heard outside fights since the application started, and how many
+    /// messages were: what tells apart what the game says during fights alone (see `shapes`).
+    outside: HashSet<String>,
+    heard_outside: u64,
     /// When the maps of the dungeons were last asked for, and how long that holds.
     maps_asked: Option<(Instant, Duration)>,
 }
@@ -518,7 +690,7 @@ pub struct Fights {
 impl Fights {
     /// `folder` is where what waits to be sent is kept, with what an earlier run left there.
     pub fn open(folder: Option<PathBuf>) -> Self {
-        Self { inner: Arc::new(Mutex::new(Inner { known: Known::default(), recorders: HashMap::new(), store: Store::open(folder), maps_asked: None })) }
+        Self { inner: Arc::new(Mutex::new(Inner { known: Known::default(), recorders: HashMap::new(), store: Store::open(folder), outside: HashSet::new(), heard_outside: 0, maps_asked: None })) }
     }
 
     /// The site has said which messages make a fight, by version of the game (the `fights`
@@ -556,15 +728,28 @@ impl Fights {
     /// are let go here.
     pub fn frame(&self, connection: (Ipv4Addr, u16), server: Option<u32>, unix_ms: u64, kind: &str, body: &[u8]) {
         let mut inner = self.inner.lock().expect("fights");
-        let Inner { known, recorders, store, .. } = &mut *inner;
+        let Inner { known, recorders, store, outside, heard_outside, .. } = &mut *inner;
         if known.tables.is_empty() {
             return;
         }
         let recorder = recorders.entry(connection).or_default();
         recorder.server = server.unwrap_or(recorder.server);
+        let fighting = recorder.fight.is_some();
         let mut closed = Vec::new();
         recorder.take(known, unix_ms, kind, body, &mut closed);
-        closed.iter().for_each(|entry| store.add(entry));
+        if !fighting && recorder.fight.is_none() {
+            *heard_outside += 1;
+            if outside.len() < shapes::OUTSIDE_AT_MOST {
+                outside.insert(kind.to_owned());
+            }
+        }
+        for mut entry in closed {
+            // What may leave is decided as soon as it can be: what does not leave is not kept.
+            if *heard_outside >= shapes::HEARD_FIRST {
+                entry.sift(outside);
+            }
+            store.add(&entry);
+        }
     }
 
     /// Lets go of the connections that have said nothing for a while: the fight they were in
@@ -613,20 +798,36 @@ impl Fights {
             };
             offered.insert(name.clone());
             let read = self.inner.lock().expect("fights").store.read(&name);
-            let Some(entry) = read else {
+            let Some(mut entry) = read else {
                 self.inner.lock().expect("fights").store.remove(&name); // not readable: nothing to send
                 continue;
             };
+            {
+                let inner = self.inner.lock().expect("fights");
+                if entry.unread {
+                    // The site may have learnt this version since: it is then sent as any other.
+                    if let Some(table) = inner.known.tables.iter().find(|table| table.start == entry.start && table.end == entry.end) {
+                        entry.named(table);
+                    }
+                }
+                if entry.whole {
+                    if inner.heard_outside < shapes::HEARD_FIRST {
+                        continue; // not enough heard outside fights yet to know what may leave
+                    }
+                    entry.sift(&inner.outside);
+                }
+            }
             let told = entry.told();
             let reply = agent
                 .post(&format!("{base}/v1/account/{}", if entry.run { "runs" } else { "fights" }))
                 .set("Authorization", &format!("Bearer {token}"))
                 .set("Content-Type", "application/json")
                 .send_string(&told);
+            let waiting = reply.as_ref().is_ok_and(|reply| reply.status() == 202);
             match answer(&reply) {
                 Answer::Taken => {
                     self.inner.lock().expect("fights").store.remove(&name);
-                    journal.fights(entry.server, entry.run, entry.fights, told.len());
+                    journal.fights(entry.server, entry.run, entry.fights, told.len(), waiting);
                     std::thread::sleep(BETWEEN);
                 }
                 Answer::Refused => {
@@ -827,13 +1028,13 @@ mod tests {
     }
 
     #[test]
-    fn nothing_is_recorded_while_the_site_does_not_know_the_version_of_the_game() {
+    fn nothing_is_recorded_while_the_site_lists_nothing_or_without_the_shape_of_a_fight() {
         let folder = scratch("unknown");
         let fights = Fights::open(Some(folder.clone()));
         // Nothing learnt yet.
         feed(&fights, START, &one_fight());
         assert!(fights.waiting() == 0 && fights.inner.lock().expect("fights").recorders.is_empty());
-        // The game has just been updated: its fights open with a name the site does not list.
+        // Messages with a name the site does not list, and not shaped as the opening of a fight.
         fights.learn(&said());
         feed(&fights, START, &[("bbb", vec![8, 1]), ("ttt", vec![2]), ("zzz", vec![3])]);
         assert_eq!(fights.waiting(), 0);
@@ -841,6 +1042,98 @@ mod tests {
         fights.learn(&serde_json::Value::Null);
         feed(&fights, START, &one_fight());
         assert_eq!(fights.waiting(), 0);
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    /// The game just updated: a fight whose names no table lists, as the game shapes it, with
+    /// the game's chat in the middle and what the player won before its closing.
+    fn updated_fight() -> Vec<(&'static str, Vec<u8>)> {
+        use crate::shapes::tests::{chunk, end, number, start, ME, MONSTER};
+        vec![
+            ("cslo", start()),
+            ("csfg", [number(9, ME), number(38, 300)].concat()),
+            ("chat", [number(1, 0), chunk(2, b"on y va ?"), chunk(4, b"Kyuhei")].concat()),
+            ("csak", [number(3, MONSTER), chunk(6, &[0x83, 0x01, 0x75])].concat()),
+            ("csfg", [number(9, MONSTER), number(38, 300)].concat()),
+            ("gain", number(1, 1_469_000)),
+            ("csgl", end()),
+        ]
+    }
+
+    /// Messages heard outside fights: the chat and the movements of others, enough of them.
+    fn heard_outside(fights: &Fights, from: u64, count: u64) -> u64 {
+        use crate::shapes::tests::{chunk, number};
+        for at in 0..count {
+            let (kind, body) = if at % 2 == 0 { ("chat", [number(1, 0), chunk(2, b"vends ceci"), chunk(4, b"Quelqu'un")].concat()) } else { ("csak", [number(3, 900_000_000_000 + at), chunk(6, &[0x10])].concat()) };
+            fights.frame(HERE, Some(290), from + at, kind, &body);
+        }
+        from + count
+    }
+
+    #[test]
+    fn after_an_update_of_the_game_a_fight_is_known_by_its_shape_and_only_what_belongs_to_fights_leaves() {
+        let (fights, folder) = knowing("updated");
+        // Just started: nothing heard outside fights yet, the fight is held whole, and waits.
+        let at = feed(&fights, START, &updated_fight());
+        let waiting = kept(&fights);
+        assert_eq!(waiting.len(), 1);
+        assert!(waiting[0].unread && waiting[0].whole && (waiting[0].start.as_str(), waiting[0].end.as_str()) == ("cslo", "csgl"));
+        assert_eq!(kinds(&waiting[0]), "cslo csfg chat csak csfg gain csgl");
+        let (address, asked) = answering(|_, _| 202);
+        let (settings, journal, agent) = signed_in();
+        assert!(fights.deliver(&agent, &address, &settings, &journal, &mut HashMap::new()));
+        assert!(asked.lock().expect("asked").is_empty() && fights.waiting() == 1);
+        // Once enough is heard outside fights, it leaves without the chat nor what was won,
+        // marked as of a version the site does not read yet; the site keeps it to show later.
+        let at = heard_outside(&fights, at, shapes::HEARD_FIRST);
+        assert!(fights.deliver(&agent, &address, &settings, &journal, &mut HashMap::new()));
+        let sent: serde_json::Value = serde_json::from_str(&asked.lock().expect("asked")[0].3).expect("json");
+        let types: Vec<&str> = sent["frames"].as_array().expect("frames").iter().filter_map(|frame| frame["type"].as_str()).collect();
+        assert_eq!((types, &sent["unread"], &sent["server"]), (vec!["cslo", "csfg", "csak", "csfg", "csgl"], &serde_json::json!(true), &serde_json::json!(290)));
+        assert_eq!((fights.waiting(), serde_json::to_value(&journal.latest()[0]).expect("json")["kind"].clone()), (0, serde_json::json!("perso-combat-attente")));
+        // A fight closed once enough is heard is kept already sifted: the chat is never written down.
+        feed(&fights, at, &updated_fight());
+        let waiting = kept(&fights);
+        assert!(!waiting[0].whole && waiting[0].unread && kinds(&waiting[0]) == "cslo csfg csak csfg csgl");
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn once_the_site_has_learnt_the_new_version_what_waits_leaves_as_any_fight() {
+        let (fights, folder) = knowing("learnt");
+        feed(&fights, START, &updated_fight());
+        // The site has learnt the new names meanwhile.
+        let mut told = said();
+        told["9.9.9.10"] = serde_json::json!({ "start": "cslo", "end": "csgl", "types": ["cslo", "csak", "csfg", "csgl"] });
+        fights.learn(&told);
+        let (address, asked) = answering(|_, _| 200);
+        let (settings, journal, agent) = signed_in();
+        assert!(fights.deliver(&agent, &address, &settings, &journal, &mut HashMap::new()));
+        let sent: serde_json::Value = serde_json::from_str(&asked.lock().expect("asked")[0].3).expect("json");
+        let types: Vec<&str> = sent["frames"].as_array().expect("frames").iter().filter_map(|frame| frame["type"].as_str()).collect();
+        assert_eq!(types, vec!["cslo", "csfg", "csak", "csfg", "csgl"]);
+        assert!(sent.get("unread").is_none() && serde_json::to_value(&journal.latest()[0]).expect("json")["kind"] == "perso-combat");
+        // And the next fights of that version are read with its names.
+        feed(&fights, START + 60_000, &updated_fight());
+        assert_eq!(kinds(&kept(&fights)[0]), "cslo csfg csak csfg csgl");
+        assert!(!kept(&fights)[0].unread);
+        let _ = fs::remove_dir_all(&folder);
+    }
+
+    #[test]
+    fn after_an_update_a_dungeon_is_followed_by_the_shape_of_its_changes_of_map() {
+        use crate::shapes::tests::number;
+        let (fights, folder) = knowing("updated-dungeon");
+        let at = heard_outside(&fights, START, shapes::HEARD_FIRST);
+        // A change of map: the map, then the clock of the game server, under new names.
+        let walk = |map: u64, at: u64| vec![("csaf", number(1, map)), ("cuca", [number(1, 60), number(2, at)].concat())];
+        let frames = [walk(100, at), walk(500, at), updated_fight(), walk(501, at), updated_fight(), walk(101, at)].concat();
+        feed(&fights, at, &frames);
+        let waiting = kept(&fights);
+        assert_eq!(waiting.len(), 1);
+        assert!(waiting[0].run && waiting[0].unread && waiting[0].fights == 2);
+        assert_eq!((waiting[0].place.as_deref(), waiting[0].clock.as_deref()), (Some("csaf"), Some("cuca")));
+        assert_eq!(kinds(&waiting[0]), "csaf cuca csaf cuca cslo csfg csak csfg csgl csaf cuca cslo csfg csak csfg csgl csaf cuca");
         let _ = fs::remove_dir_all(&folder);
     }
 
@@ -962,7 +1255,7 @@ mod tests {
         assert_eq!(kept(&again).last().expect("one").frames[0].t, (START + 1_000_000) as f64 / 1000.0);
         // In bytes too: entries of five megabytes each do not all stay.
         let mut store = Store::open(Some(scratch("store-bytes")));
-        let heavy = |at: u64| Entry { run: false, at, server: 0, start: "aaa".to_owned(), end: "zzz".to_owned(), fights: 1, frames: vec![Sent { t: 0.0, kind: "aaa".to_owned(), body: "A".repeat(5 * 1024 * 1024) }] };
+        let heavy = |at: u64| Entry { run: false, at, server: 0, start: "aaa".to_owned(), end: "zzz".to_owned(), fights: 1, frames: vec![Sent { t: 0.0, kind: "aaa".to_owned(), body: "A".repeat(5 * 1024 * 1024) }], unread: false, whole: false, place: None, clock: None };
         (0..6).for_each(|at| store.add(&heavy(at)));
         assert_eq!(store.held.len(), 4);
         assert!(store.held.iter().map(|(_, bytes)| bytes).sum::<u64>() <= WAITING_BYTES);

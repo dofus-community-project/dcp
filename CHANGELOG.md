@@ -3,6 +3,24 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.3.2
+
+- Tes combats ne s'arrêtent plus à chaque mise à jour du jeu. Ses messages changent alors de
+  nom, et jusqu'ici le logiciel ne gardait plus aucun combat tant que le site ne connaissait pas
+  les nouveaux. Il reconnaît maintenant un combat à la forme de son premier et de son dernier
+  message, et une salle de donjon à l'heure du serveur de jeu qui suit chaque changement de
+  carte. Le combat part sur ton compte, où le site l'apprend et l'affiche tout seul dès qu'il
+  sait lire la nouvelle version. Ce qui part dans ce cas est dit dans la fenêtre, dans le « ? »
+  de « Mes combats » et dans le README : seulement ce que ton jeu reçoit uniquement en combat,
+  plus les déplacements et le placement des combattants. Jamais ta discussion, ni ce que tu
+  gagnes à la fin. Le journal le dit aussi : « il s'affichera dès que le site connaîtra la
+  nouvelle version ».
+- Plus de fil perdu quand un morceau de la connexion arrive en retard. Quand un paquet du jeu
+  arrivait après le suivant, le logiciel reprenait la lecture au milieu d'un message, et tout
+  ce qui suivait était perdu jusqu'à la reconnexion : annonces, résultats de rune, combats. Les
+  morceaux arrivés en avance attendent maintenant celui qui manque (64 au plus, 4 Mo au plus) ;
+  s'il ne vient jamais, la lecture reprend au message suivant.
+
 ## 0.3.1
 
 - Accueil, carte des points : « +N depuis le lancement » disparaît. Ce chiffre était faux : au

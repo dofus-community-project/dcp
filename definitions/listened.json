@@ -1,5 +1,5 @@
 {
- "about": "Everything the application listens to, and nothing else. A message of definitions/messages.json that is not named here fails the tests, and so does a line that the window (crates/app/ui/main.html) or the README does not show word for word. Adding or changing what is listened to starts here. The messages of a fight are the one family that definitions/messages.json does not describe: their type names change at each update of the game, so the site lists them (the `fights` of /v1/software) and crates/app/src/fights.rs keeps those and no other.",
+ "about": "Everything the application listens to, and nothing else. A message of definitions/messages.json that is not named here fails the tests, and so does a line that the window (crates/app/ui/main.html) or the README does not show word for word. Adding or changing what is listened to starts here. The messages of a fight are the one family that definitions/messages.json does not describe: their type names change at each update of the game, so the site lists them (the `fights` of /v1/software) and crates/app/src/fights.rs keeps those and no other. Just after an update of the game, until the site has learnt the new names, a fight is recognised by its shape and only what crates/app/src/shapes.rs lets through leaves.",
  "groups": [
   {
    "id": "market",
@@ -109,6 +109,10 @@
     },
     {
      "text": "ces messages sont gardés entiers : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat",
+     "messages": []
+    },
+    {
+     "text": "après une mise à jour du jeu, le temps que le site apprenne ses nouveaux noms : combats et salles de donjon reconnus à leur forme ; d'un combat ne part que ce que ton jeu reçoit uniquement en combat",
      "messages": []
     },
     {

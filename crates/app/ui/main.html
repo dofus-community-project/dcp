@@ -608,7 +608,7 @@
     </div>
     <div class="group" data-for="share_fights">
       <span class="for">Pour tes combats<i class="of" data-of="combats"></i></span><span class="state"></span>
-      <ul><li>pendant un combat : sa carte, les combattants (nom, classe, niveau, apparence), les déplacements, les sorts, les dégâts, le résultat</li><li>en donjon : les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune</li><li>hors donjon : la carte où tu viens d'arriver, oubliée dès la suivante si ce n'est pas un donjon</li><li>ces messages sont gardés entiers : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat</li><li>le serveur de jeu sur lequel tu joues, envoyé avec le combat</li></ul>
+      <ul><li>pendant un combat : sa carte, les combattants (nom, classe, niveau, apparence), les déplacements, les sorts, les dégâts, le résultat</li><li>en donjon : les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune</li><li>hors donjon : la carte où tu viens d'arriver, oubliée dès la suivante si ce n'est pas un donjon</li><li>ces messages sont gardés entiers : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat</li><li>après une mise à jour du jeu, le temps que le site apprenne ses nouveaux noms : combats et salles de donjon reconnus à leur forme ; d'un combat ne part que ce que ton jeu reçoit uniquement en combat</li><li>le serveur de jeu sur lequel tu joues, envoyé avec le combat</li></ul>
     </div>
     <div class="group" id="heard-tools" hidden>
       <span class="for">Pour tes outils<i class="of" data-of="hdv"></i></span><span class="state"></span>
@@ -768,7 +768,8 @@
   // The families, named as the site names them in its column of tools. `has` says which kinds
   // of journal line are the family's, `today` what left today for it, from the journal's
   // counts by kind of line.
-  const notes = (kind) => kind.startsWith("perso-") && kind !== "perso-combat" && kind !== "perso-donjon";
+  const FOUGHT = ["perso-combat", "perso-donjon", "perso-combat-attente", "perso-donjon-attente"];
+  const notes = (kind) => kind.startsWith("perso-") && !FOUGHT.includes(kind);
   const FAMILIES = [
     { key: "hdv", name: "HDV", says: "l'hôtel de vente", icon: "tag",
       has: (kind) => ["lots", "cours", "liste", "prix", "question-valeur", "question-liste", "question-cours", "question-exemplaires", "question-annonces"].includes(kind) || (notes(kind) && kind !== "perso-atelier" && kind !== "perso-rune"),
@@ -779,8 +780,8 @@
       has: (kind) => kind === "fond" || kind === "heure",
       today: (left) => [left("fond").total && some(left("fond").total, "rencontre de personnage", "rencontres de personnages")] },
     { key: "combats", name: "Combats", says: "à revoir, à battre", icon: "swords",
-      has: (kind) => kind === "perso-combat" || kind === "perso-donjon",
-      today: (left) => [left("perso-combat").lines && some(left("perso-combat").lines, "combat", "combats"), left("perso-donjon").lines && some(left("perso-donjon").lines, "donjon", "donjons")] },
+      has: (kind) => FOUGHT.includes(kind),
+      today: (left) => [left("perso-combat", "perso-combat-attente").lines && some(left("perso-combat", "perso-combat-attente").lines, "combat", "combats"), left("perso-donjon", "perso-donjon-attente").lines && some(left("perso-donjon", "perso-donjon-attente").lines, "donjon", "donjons")] },
     { key: "metiers", name: "Métiers", says: "la forgemagie", icon: "hammer",
       has: (kind) => ["atelier", "clic", "question-lignes", "perso-atelier", "perso-rune"].includes(kind),
       today: (left) => [left("clic").lines && some(left("clic").lines, "résultat de rune", "résultats de rune")] },
@@ -825,6 +826,7 @@
       <p>Le nom des autres joueurs de tes combats part avec le combat. Si tu le partages, tu choisis sur le site si ces noms s'affichent.</p>
       <p>Un donjon arrive en un seul morceau, avec son temps. Pour ça, en donjon seulement, le logiciel garde aussi les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune. Hors donjon, tes déplacements ne sont pas gardés.</p>
       <p>Ne partent jamais : ta discussion, et ce qui se passe en dehors de tes combats.</p>
+      <p>Juste après une mise à jour du jeu, ses messages changent de nom et le site ne les connaît pas encore. Le logiciel reconnaît alors un combat à la forme de son premier et de son dernier message, et garde sur ton PC tout ce que ton jeu reçoit entre les deux. N'en part que ce que ton jeu reçoit uniquement en combat, plus les déplacements et le placement des combattants : ni ta discussion, ni ce qui arrive aussi hors combat, ni ce que tu gagnes à la fin. Le site apprend les nouveaux noms avec ces premiers combats, et ton combat s'affiche dans « Mes combats » dès qu'il sait le lire. Juste après le lancement du logiciel, ce tri attend qu'il ait entendu 300 messages hors combat, en général quelques minutes de jeu : le combat patiente entier sur ton PC, et ne part qu'une fois trié.</p>
       <p>Deux limites : si tu fermes le logiciel au milieu d'un donjon, les combats déjà faits de ce donjon sont perdus ; et ce qui ne peut pas partir tout de suite attend sur ton PC (20 au plus) jusqu'à ce que le logiciel joigne le site.</p>
       <p>Éteint : rien de tes combats n'est gardé ni envoyé, et ce qui attendait de partir est oublié.</p>` },
     { name: "overlay_forge", family: "metiers", kind: "game", state: "bêta", title: "Le % de chaque rune", what: "En forgemagie, la chance de passer de chaque rune, avant de cliquer.", why: `

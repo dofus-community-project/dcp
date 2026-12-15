@@ -24,6 +24,7 @@ mod selling;
 mod servers;
 mod service;
 mod settings;
+mod shapes;
 mod steady;
 mod tally;
 mod update;
@@ -1122,9 +1123,9 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
             if let (true, Some(server)) = (noting, server) {
                 behind.heard(server, record.unix_ms);
             }
-            // A fight under way, or a dungeon being crossed: the messages the site lists are
-            // kept as they come, and every other one is let go there (see `fights`). Only
-            // what the game receives, and nothing of a recording played again.
+            // A fight under way, or a dungeon being crossed: what is kept, and what may leave of
+            // it, is decided there (see `fights`, and `shapes` just after an update of the game).
+            // Only what the game receives, and nothing of a recording played again.
             if record.incoming && replayed.is_none() && !replaying && chosen.get().records_fights() {
                 fought.frame((*record.server.ip(), record.client), server, record.unix_ms, &type_name, body);
             }

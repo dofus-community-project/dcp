@@ -164,7 +164,7 @@ mod tests {
     use crate::windows::GameWindow;
 
     fn window() -> Located {
-        Located { window: GameWindow::Market, x: 0, y: 0, width: 1045, scale: 1.0, title_scale: 1.0, score: 1.0 }
+        Located { window: GameWindow::Market, x: 0, y: 0, width: 1045, scale: 1.0, title_scale: 1.0, score: 1.0, shown: None }
     }
 
     /// A screen with rows of the list at the given tops, each with its own picture as an icon.

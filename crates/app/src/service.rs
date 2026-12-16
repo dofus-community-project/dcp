@@ -128,25 +128,35 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
                 Lookup::Waiting { server, category, items } => {
                     let asked = serde_json::json!({ "gids": items }).to_string();
                     journal.asked(Question::List, *server, *category, asked.len());
+                    let began = Instant::now();
                     let answer = post(&format!("{base}/v1/servers/{server}/waiting"), &asked, &chosen.token);
+                    if crate::debug::recording() {
+                        crate::debug::note("answered", &serde_json::json!({ "list": category, "asked": items.len(), "ms": began.elapsed().as_millis() as u64, "answer": answer }));
+                    }
                     if let Some(waiting) = answer.as_ref().and_then(|answer| answer["waiting"].as_array()) {
-                        marks.waiting(waiting.iter().filter_map(|item| item["gid"].as_u64()));
-                        marks.urgent(waiting.iter().filter(|item| item["urgent"].as_bool() == Some(true)).filter_map(|item| item["gid"].as_u64()));
+                        marks.waiting(*category, waiting.iter().filter_map(|item| item["gid"].as_u64()));
+                        marks.urgent(*category, waiting.iter().filter(|item| item["urgent"].as_bool() == Some(true)).filter_map(|item| item["gid"].as_u64()));
                     }
                     if let Some(due) = answer.as_ref().and_then(|answer| answer["history"].as_array()) {
-                        marks.histories(due.iter().filter_map(serde_json::Value::as_u64));
+                        marks.histories(*category, due.iter().filter_map(serde_json::Value::as_u64));
                         let missing = answer.as_ref().and_then(|answer| answer["history_urgent"].as_array());
-                        marks.urgent_histories(missing.into_iter().flatten().filter_map(serde_json::Value::as_u64));
+                        marks.urgent_histories(*category, missing.into_iter().flatten().filter_map(serde_json::Value::as_u64));
                     }
                     continue;
                 }
                 Lookup::History { server, item } => {
                     let asked = serde_json::json!({ "gids": [item] }).to_string();
                     journal.asked(Question::History, *server, *item, asked.len());
+                    let began = Instant::now();
                     let answer = post(&format!("{base}/v1/servers/{server}/waiting"), &asked, &chosen.token);
+                    if crate::debug::recording() {
+                        crate::debug::note("answered", &serde_json::json!({ "history": item, "ms": began.elapsed().as_millis() as u64, "answer": answer }));
+                    }
                     if answer.as_ref().and_then(|answer| answer["history"].as_array()).is_some_and(|due| due.iter().any(|gid| gid.as_u64() == Some(*item))) {
                         let urgent = answer.as_ref().and_then(|answer| answer["history_urgent"].as_array()).is_some_and(|missing| missing.iter().any(|gid| gid.as_u64() == Some(*item)));
                         marks.history_waiting(*item, urgent);
+                    } else if answer.is_some() {
+                        marks.history_not_waiting(*item);
                     }
                     continue;
                 }

@@ -24,6 +24,7 @@
     "outdated": "DCP: listening needs updating",
     "unallowed": "DCP: listening not allowed yet",
     "playing": "DCP: listening to your game",
+    "idle": "DCP: Dofus open, waiting for you to log in",
     "waiting": "DCP: waiting for the game"
   },
   "account": {
@@ -135,12 +136,14 @@
         "outdated": "Listening needs updating",
         "unallowed": "Listening not allowed yet",
         "playing": "Listening to your game",
+        "idle": "Dofus is open",
         "waiting": "Waiting for the game"
       },
       "detail": {
         "outdated": "Windows is asking for your permission again.",
         "unallowed": "Without it, the app hears nothing from your game.",
         "unknown_server": "Server not recognised: nothing goes out.",
+        "idle": "Log in: the app will be listening as soon as you enter the game.",
         "waiting": "Start Dofus, the app will see it."
       }
     },
@@ -406,6 +409,7 @@
     "does": {
       "passive": "Passive: nothing is sent to the game, nothing in it is changed.",
       "never": "Never kept: chat, trades, login details. Outside your fights and dungeons: neither your movements nor other players' names.",
+      "presence": "To know whether Dofus is open, DCP looks every second at the names of running programs and at the game's connection to its server, as the Task Manager does. Nothing of it is kept or sent.",
       "first": "Until this setup is finished or skipped, nothing from your game is kept and nothing goes out."
     },
     "sent": {

@@ -116,7 +116,15 @@ impl Session {
         }
     }
 
-    fn just_opened(&self, target: u64) -> bool {
+    /// Whether the game has just asked about `target`, to follow it or not: what comes back
+    /// about it now is the answer, whatever the game does with it.
+    pub fn just_asked(&self, target: u64) -> bool {
+        self.asked.get(&target).is_some_and(|(_, at)| at.elapsed() <= ANSWER_WINDOW)
+    }
+
+    /// Whether the game has just asked to follow `target`: what comes back about it now is
+    /// the answer.
+    pub fn just_opened(&self, target: u64) -> bool {
         self.asked.get(&target).is_some_and(|(follow, at)| *follow && at.elapsed() <= ANSWER_WINDOW)
     }
 }

@@ -847,6 +847,7 @@
   const DOES = [
     ["yes", t("window.does.passive")],
     ["no", t("window.does.never")],
+    ["yes", t("window.does.presence")],
   ];
   const FIRST = ["yes", t("window.does.first")];
   for (const list of document.querySelectorAll("[data-does]")) {
@@ -1048,6 +1049,8 @@
   }
 
   // The state of the listening: said on the home, and explained before anything is installed.
+  // Where the game stands comes from what Windows says at this moment (see presence.rs): on a
+  // server, open at its login screen, or not open.
   let lastShared = null;
   const LEAD = t("window.reader.lead");
   function showReading(now) {
@@ -1055,16 +1058,16 @@
     const before = reading;
     reading = now;
     const said = t(now.outdated ? "window.home.state.outdated" : !now.connected ? "window.home.state.unallowed"
-      : now.playing ? "window.home.state.playing" : "window.home.state.waiting");
+      : now.playing ? "window.home.state.playing" : now.open ? "window.home.state.idle" : "window.home.state.waiting");
     const changed = byId("state").textContent !== said;
     byId("dot").className = "dot " + (now.connected ? (now.playing ? "on" : "wait") : "off");
     byId("state").textContent = said;
     // A change of state is told once: the dot pops, the words settle.
     if (changed) { replay(byId("dot"), "pop"); replay(byId("state"), "said"); }
     byId("detail").textContent = now.outdated ? t("window.home.detail.outdated") : !now.connected ? t("window.home.detail.unallowed")
-      : now.playing ? (now.servers.length ? "" : t("window.home.detail.unknown_server")) : t("window.home.detail.waiting");
+      : now.playing ? (now.servers.length ? "" : t("window.home.detail.unknown_server")) : t(now.open ? "window.home.detail.idle" : "window.home.detail.waiting");
     // Several games can be open at once, on one server or more.
-    byId("server").hidden = !now.servers.length || !now.connected;
+    byId("server").hidden = !now.servers.length || !now.connected || !now.playing;
     byId("server").textContent = now.servers.length > 2 ? t("window.home.servers", { n: now.servers.length }) : now.servers.join(" · ");
     byId("install").hidden = now.connected;
     byId("install").textContent = byId("allow").textContent = t(now.outdated ? "window.listening.update" : "window.listening.allow");

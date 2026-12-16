@@ -40,6 +40,9 @@ pub struct Located {
     pub title_scale: f32,
     /// How closely the window's icons matched, between 0 and 1.
     pub score: f32,
+    /// The part of the window that shows, left and right, when another window is over the
+    /// rest or the screen ends before it: nothing is to be drawn over what does not show.
+    pub shown: Option<(i32, i32)>,
 }
 
 /// Rows under the line that closes the header, at reference size, on which the window spans
@@ -58,26 +61,32 @@ struct Mark {
     shape: &'static str,
     /// Top-left corner of the shape, from the window's top-left corner, at reference size.
     at: (f32, f32),
+    /// Only looked at when part of the window is hidden: it tells the window by what is
+    /// left of it, while the others are out of sight.
+    partly: bool,
 }
 
 const MARKET: &[Mark] = &[
     // Settings and close buttons, at the right of the header.
-    Mark { shape: include_str!("../assets/marks/market-buttons.pbm"), at: (966.0, 11.0) },
+    Mark { shape: include_str!("../assets/marks/market-buttons.pbm"), at: (966.0, 11.0), partly: false },
+    // The magnifier of the search field, at the left: what tells the marketplace when its
+    // right side is under another window or beyond the edge of the screen.
+    Mark { shape: include_str!("../assets/marks/market-search.pbm"), at: (22.0, 137.0), partly: true },
 ];
 const FORGE: &[Mark] = &[
     // Help button, at the right of the header.
-    Mark { shape: include_str!("../assets/marks/forge-help.pbm"), at: (1199.0, 8.0) },
+    Mark { shape: include_str!("../assets/marks/forge-help.pbm"), at: (1199.0, 8.0), partly: false },
 ];
 const CRUSHER: &[Mark] = &[
     // The focus field: its filter icon, its arrow and the information button beside it.
-    Mark { shape: include_str!("../assets/marks/crusher-filter.pbm"), at: (25.0, 69.0) },
-    Mark { shape: include_str!("../assets/marks/crusher-info.pbm"), at: (342.0, 64.0) },
+    Mark { shape: include_str!("../assets/marks/crusher-filter.pbm"), at: (25.0, 69.0), partly: false },
+    Mark { shape: include_str!("../assets/marks/crusher-info.pbm"), at: (342.0, 64.0), partly: false },
 ];
 const RECIPES: &[Mark] = &[
     // Search field, category filter and sorting order.
-    Mark { shape: include_str!("../assets/marks/recipes-search.pbm"), at: (23.0, 75.0) },
-    Mark { shape: include_str!("../assets/marks/recipes-filter.pbm"), at: (25.0, 128.0) },
-    Mark { shape: include_str!("../assets/marks/recipes-sort.pbm"), at: (343.0, 127.0) },
+    Mark { shape: include_str!("../assets/marks/recipes-search.pbm"), at: (23.0, 75.0), partly: false },
+    Mark { shape: include_str!("../assets/marks/recipes-filter.pbm"), at: (25.0, 128.0), partly: false },
+    Mark { shape: include_str!("../assets/marks/recipes-sort.pbm"), at: (343.0, 127.0), partly: false },
 ];
 
 impl GameWindow {
@@ -138,10 +147,20 @@ pub(crate) fn locate(screen: &Screen, window: GameWindow, smallest: f32, largest
         };
         let scale = (right - left + 1) as f32 / window.reference_width() as f32;
         // Pieces of one line all lead to the same window: it is measured once.
-        if scale < smallest * 0.995 || scale > largest * 1.005 || measured.contains(&(left, line.y)) {
+        if measured.contains(&(left, line.y)) {
             continue;
         }
         measured.push((left, line.y));
+        if scale < smallest * 0.995 || scale > largest * 1.005 {
+            // Not the width of the window: perhaps the window, part of it under another one
+            // or beyond the edge of the screen. Only at a size already known.
+            if let Some(located) = partly(screen, window, line, (left, right), smallest, largest, least) {
+                if best.is_none_or(|best| located.score > best.score) {
+                    best = Some(located);
+                }
+            }
+            continue;
+        }
         // The line must run along the whole band, give or take where something is drawn over it.
         let along: usize = lines
             .iter()
@@ -191,13 +210,68 @@ fn place(screen: &Screen, window: GameWindow, line_y: usize, (left, right): (usi
         .marks()
         .iter()
         .enumerate()
+        .filter(|(_, mark)| !mark.partly)
         .map(|(index, mark)| {
             let shape = mark_shape(window, index, scale);
             let at = (x + (mark.at.0 * scale).round() as i32, y + (mark.at.1 * scale).round() as i32);
             icon_score(screen, &shape, at, (ICON_SLACK * scale).ceil() as i32)
         })
         .fold(1f32, f32::min);
-    Located { window, x, y, width, scale, title_scale: scale, score }
+    Located { window, x, y, width, scale, title_scale: scale, score, shown: None }
+}
+
+/// Share of a window's width that must show for it to be found by what is left of it.
+const SHOWING: f32 = 0.3;
+
+/// The window whose header is closed by `line`, when only part of it shows: its band, from
+/// `left` to `right`, stops short of its width (another window over the rest, or the edge of
+/// the screen) or runs on into something of the same colour. At a known size only: the window
+/// is placed from the edge that shows, at its full width, and told by the icons in sight.
+fn partly(screen: &Screen, window: GameWindow, line: &Line, (left, right): (usize, usize), smallest: f32, largest: f32, least: f32) -> Option<Located> {
+    if largest / smallest > 1.03 {
+        return None;
+    }
+    let scale = (smallest + largest) / 2.0;
+    let width = (window.reference_width() as f32 * scale).round() as i32;
+    let y = line.y as i32 - (window.header() * scale).round() as i32;
+    let lines = screen.lines();
+    let mut best: Option<Located> = None;
+    // From its left edge, then from its right edge.
+    for x in [left as i32, right as i32 + 1 - width] {
+        let shown = (x.max(left as i32).max(0), (x + width - 1).min(right as i32).min(screen.width() as i32 - 1));
+        if shown.1 < shown.0 || ((shown.1 - shown.0 + 1) as f32) < SHOWING * width as f32 {
+            continue;
+        }
+        // The line runs along what shows of it.
+        let along: usize = lines
+            .iter()
+            .filter(|other| other.y == line.y)
+            .map(|other| ((other.x + other.length) as i32).min(shown.1 + 1).saturating_sub((other.x as i32).max(shown.0)).max(0) as usize)
+            .sum();
+        if (along as f32) < ALONG * (shown.1 - shown.0 + 1) as f32 {
+            continue;
+        }
+        // Every icon in sight must be there, and one at least must be in sight.
+        let scores: Vec<f32> = window
+            .marks()
+            .iter()
+            .enumerate()
+            .filter_map(|(index, mark)| {
+                let shape = mark_shape(window, index, scale);
+                let at = (x + (mark.at.0 * scale).round() as i32, y + (mark.at.1 * scale).round() as i32);
+                let inside = at.0 >= shown.0 && at.0 + shape.width() as i32 <= shown.1 + 1 && at.1 >= 0 && at.1 + shape.height() as i32 <= screen.height() as i32;
+                inside.then(|| icon_score(screen, &shape, at, (ICON_SLACK * scale).ceil() as i32))
+            })
+            .collect();
+        let score = scores.iter().copied().fold(1f32, f32::min);
+        if scores.is_empty() || score < least {
+            continue;
+        }
+        if best.is_none_or(|best| score > best.score) {
+            best = Some(Located { window, x, y, width: width as u32, scale, title_scale: scale, score, shown: Some(shown) });
+        }
+    }
+    best
 }
 
 /// How well `shape` matches the light pixels of the screen at `at`, give or take `slack`
@@ -291,5 +365,42 @@ mod tests {
                 assert!(locate(&screen, other, 0.3, 1.01, 0.55).is_none(), "{other:?} found in {window:?}");
             }
         }
+    }
+
+    /// The marketplace drawn at (100, 60), then hidden from `from` on to the right by
+    /// something of another colour: another window, or the edge of the screen.
+    fn hidden(from: usize) -> Vec<u8> {
+        let mut pixels = picture(GameWindow::Market, true, &[(400, 470)]);
+        for y in 0..500 {
+            for x in from..1500 {
+                pixels[(y * 1500 + x) * 3..(y * 1500 + x) * 3 + 3].copy_from_slice(&[90, 30, 30]);
+            }
+        }
+        pixels
+    }
+
+    #[test]
+    fn a_marketplace_partly_hidden_is_found_by_what_shows_of_it_at_the_size_it_had() {
+        // Its buttons hidden, its search field in sight: found where it is, at its full width.
+        for from in [1000, 800, 500] {
+            let pixels = hidden(from);
+            let screen = Screen::new(&pixels, 1500, 500, 3);
+            let found = locate(&screen, GameWindow::Market, 0.99, 1.01, 0.7).unwrap_or_else(|| panic!("hidden from {from}: not found"));
+            assert_eq!((found.x, found.y, found.width), (100, 60, 1045), "hidden from {from}");
+        }
+        // Too little of it shows: not found.
+        let pixels = hidden(300);
+        assert!(locate(&Screen::new(&pixels, 1500, 500, 3), GameWindow::Market, 0.99, 1.01, 0.7).is_none());
+        // Its size not known yet: a window cut short is not taken for it.
+        let pixels = hidden(800);
+        assert!(locate(&Screen::new(&pixels, 1500, 500, 3), GameWindow::Market, 0.3, 1.01, 0.55).is_none());
+        // Nor is the frame without its search field.
+        let mut pixels = picture(GameWindow::Market, false, &[(400, 470)]);
+        for y in 0..500 {
+            for x in 800..1500 {
+                pixels[(y * 1500 + x) * 3..(y * 1500 + x) * 3 + 3].copy_from_slice(&[90, 30, 30]);
+            }
+        }
+        assert!(locate(&Screen::new(&pixels, 1500, 500, 3), GameWindow::Market, 0.99, 1.01, 0.7).is_none());
     }
 }

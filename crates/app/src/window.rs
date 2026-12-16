@@ -167,6 +167,11 @@ pub const BACKGROUND: &str = "--background";
 pub fn start_with_windows(on: bool) {
     use std::os::windows::process::CommandExt;
     const NO_WINDOW: u32 = 0x0800_0000;
+    // A trial copy that records a visit is not the application the player installed: the
+    // entry stays the installed one's.
+    if crate::debug::recording() {
+        return;
+    }
     let Ok(exe) = std::env::current_exe() else {
         return;
     };

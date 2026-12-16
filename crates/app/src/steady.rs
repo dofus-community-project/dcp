@@ -87,7 +87,7 @@ mod tests {
     use super::*;
 
     fn located(x: i32) -> Located {
-        Located { window: GameWindow::Market, x, y: 100, width: 400, scale: 1.0, title_scale: 1.0, score: 1.0 }
+        Located { window: GameWindow::Market, x, y: 100, width: 400, scale: 1.0, title_scale: 1.0, score: 1.0, shown: None }
     }
 
     fn picture(panel_at: i32, cover: Option<(i32, i32)>) -> Vec<u8> {

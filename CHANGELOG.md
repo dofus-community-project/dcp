@@ -3,6 +3,40 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.5.0
+
+- Quand tu fermes le jeu, le logiciel arrête de dire qu'il est à l'écoute de ton jeu, en une
+  seconde ou deux. Jusqu'ici, il le disait tant qu'il restait ouvert, dès qu'il avait entendu le
+  jeu une fois. Il ne se fie plus à ce qu'il a entendu en dernier, puisqu'un joueur immobile ne
+  reçoit presque rien : il demande à Windows, chaque seconde, si `Dofus.exe` tourne et s'il tient
+  sa connexion au serveur, comme le montre le Gestionnaire des tâches. Jeu fermé, tué, planté,
+  ou retour à l'écran de connexion (« Dofus est ouvert ») : l'accueil et l'icône près de
+  l'horloge le disent ; avec deux jeux ouverts, celui qui reste est toujours entendu. Seuls les
+  noms des programmes sont regardés, rien n'en est gardé ni envoyé ; la fenêtre et le README le
+  disent. Les mises à jour automatiques attendent que tous tes jeux soient fermés.
+- À l'hôtel de vente, quand plusieurs catégories sont affichées à la fois (plusieurs cochées, ou
+  une recherche qui en couvre plusieurs, comme « mousse »), toutes leurs lignes portent leurs
+  pastilles. Jusqu'ici, seule la dernière catégorie reçue en avait. Ce qu'est une ligne se lit
+  sur son icône, parmi tout ce que le jeu a reçu depuis l'ouverture de l'hôtel de vente, et ne
+  dépend plus ni du tri ni des filtres. Deux objets à la même icône ne sont jamais départagés
+  au hasard : la ligne n'a de pastille que si les deux en méritent une. Rien de nouveau n'est
+  demandé au site : toujours une question par liste reçue. Fermer l'hôtel de vente retire tout.
+- Le bouton du cours du marché n'est plus montré du doigt pour un objet sans prix moyen (« -----
+  » dans la liste, « Prix moyen : 0 » dans son volet) : le jeu n'y met pas de bouton, l'anneau
+  ne pouvait pas venir, et sa ligne ne promet plus ce point-là.
+- Deux objets à la même icône (les Artefacts, les deux Boucliers en mousse, les Amourlettes…)
+  sont départagés par ce que leur ligne écrit, jamais par sa place : deux sosies affichés
+  ensemble se reconnaissent à leur nom (le plus long est le plus large, ou celui qui passe sur
+  deux lignes), et un sosie que tu as déjà ouvert se reconnaît ensuite partout à la largeur de
+  son nom. Le logiciel garde ces mesures sur ton PC (`writing-learnt.json`). Tant qu'il n'est
+  pas sûr, la ligne n'a de pastille que si tous ses sosies en méritent une.
+- Sur un HDV en partie caché, les pastilles s'arrêtent au bord de la fenêtre qui le cache.
+- L'HDV en partie caché par une autre fenêtre du jeu (l'inventaire, le volet d'un objet) ou
+  au bord de l'écran reste suivi : il était perdu tant qu'il le restait.
+- L'anneau du cours du marché vient dès que le volet s'affiche, sans attendre une nouvelle
+  réponse du site quand la liste l'a déjà dit, et le logiciel cesse de chercher un bouton absent
+  au bout d'une seconde et demie.
+
 ## 0.4.0
 
 - Le logiciel parle anglais, espagnol et portugais du Brésil, en plus du français. À

@@ -1,12 +1,18 @@
 //! Marking, in the game's own list, the items whose price is waiting for a look.
 //!
-//! The list the player has open is known from the network, and so is which of its items are
-//! waiting. Where each item is on screen is not: it depends on the game's sorting, the
-//! player's filters and the scrolling. So every visible row is recognised by its icon (see
-//! `locator::rows`) and marked if what it shows is waiting.
+//! What the marketplace can show is known from the network: every list the game was sent
+//! since it opened, and which of their items are waiting. Where each item is on screen is
+//! not: it depends on the game's sorting, the player's filters, a search and the scrolling,
+//! and the game does not say which of the lists it was sent it is showing (it stops following
+//! a category whose rows a search still shows, and shows again one it was sent earlier without
+//! asking). So what a row is never depends on where it sits: every visible row is recognised
+//! by its icon (see `locator::rows`), among everything the game was sent for the marketplace
+//! open, and marked if what it shows is waiting.
 //!
 //! The icons' prints come from the price service, by item. Two items can share an icon: a row
-//! is then marked only if every item it could be is waiting, so that a mark never lies. The
+//! is then marked only if every item it could be is waiting, with what the least of them
+//! earns, so that a mark never lies. Its place in the list is not used to guess which: the
+//! same row would be named one way in one sort and not at all in another. The
 //! game's list also shows items nobody sells, which the network does not name: a row is
 //! therefore compared with every icon there is, not only with those of the items on sale.
 //!
@@ -95,8 +101,9 @@ pub struct Mark {
 
 #[derive(Default)]
 struct Open {
-    /// Items of the list the player has open.
-    items: Vec<u64>,
+    /// Every list the game was sent since the marketplace opened, by category, in the order
+    /// they came: what its rows can show, whatever is ticked, searched or sorted.
+    lists: Vec<(u64, Vec<u64>)>,
     /// Those whose price is waiting for a look.
     waiting: HashSet<u64>,
     /// Those, among the waiting ones, whose price was really missing: they earn more.
@@ -109,6 +116,21 @@ struct Open {
     clicked: Option<(u64, Instant)>,
     /// The same, until the overlay has been told that its point was earned.
     earned: Option<(u64, Instant)>,
+}
+
+impl Open {
+    /// Every item on sale in the lists the player has open.
+    fn items(&self) -> impl Iterator<Item = &u64> {
+        self.lists.iter().flat_map(|(_, items)| items)
+    }
+
+    /// Forgets what was said to be waiting among `items`: they are about to be told again, or
+    /// no list shows them any more.
+    fn drop_states(&mut self, items: &HashSet<u64>) {
+        for set in [&mut self.waiting, &mut self.urgent, &mut self.history, &mut self.history_urgent] {
+            set.retain(|item| !items.contains(item));
+        }
+    }
 }
 
 /// What the player's own clicks have taught about the icons the game really draws.
@@ -139,6 +161,17 @@ pub struct Marks {
     /// The items' names in the language the application speaks, when it is not French: what the
     /// player reads in the window. Ordering never uses them.
     names: Arc<RwLock<HashMap<u64, String>>>,
+    /// The items the game has an average price for, as it said when the character came in;
+    /// not known before. The game offers an item's price history only beside its average
+    /// price: without one ("-----" in the list, "Prix moyen : 0" in its panel) there is no
+    /// button to read it, and nothing to point at or promise.
+    averaged: Arc<RwLock<Option<HashSet<u64>>>>,
+    /// What the rows recognised for sure wrote, to tell apart items that share an icon.
+    writing: Arc<Mutex<crate::writing::Writing>>,
+    /// The prints a row may show (see `universe`), and the version of what they were
+    /// gathered from.
+    universe: Arc<Mutex<Option<(u64, Arc<Vec<(Vec<u64>, Vec<f32>)>>)>>>,
+    version: Arc<std::sync::atomic::AtomicU64>,
 }
 
 /// How long the player's own readings overrule the service's word. The quickest rhythm the
@@ -149,6 +182,8 @@ const READ_LATELY: Duration = Duration::from_secs(30 * 60);
 struct Read {
     prices: HashMap<u64, Instant>,
     histories: HashMap<u64, Instant>,
+    /// Items whose panel showed no button for their price history, as seen on screen.
+    no_button: HashMap<u64, Instant>,
 }
 
 impl Read {
@@ -174,9 +209,44 @@ struct Panel {
 impl Marks {
     /// The player opened an item's panel.
     pub fn item_opened(&self, item: u64) {
+        // Its list may already have said that its price history is waiting: the button is
+        // pointed at as soon as it shows, without waiting for the service to say it again.
+        let (due, urgent) = {
+            let open = self.open.lock().expect("open list");
+            (open.history.contains(&item), open.history_urgent.contains(&item))
+        };
         let mut panel = self.panel.lock().expect("panel");
         if panel.item != Some(item) {
-            *panel = Panel { item: Some(item), ..Panel::default() };
+            *panel = Panel { item: Some(item), history_waiting: due, history_urgent: urgent, ..Panel::default() };
+        }
+    }
+
+    /// The item whose price history button is to be pointed at, if any.
+    pub fn history_item(&self) -> Option<u64> {
+        let panel = self.panel.lock().expect("panel");
+        panel.item.filter(|_| panel.history_waiting)
+    }
+
+    /// The service said the price history of `item` is not waiting after all.
+    pub fn history_not_waiting(&self, item: u64) {
+        let mut panel = self.panel.lock().expect("panel");
+        if panel.item == Some(item) {
+            panel.history_waiting = false;
+        }
+    }
+
+    /// The panel of `item` shows no button for its price history (looked for long enough on
+    /// screen): nothing to point at, nor to promise on its row, for a while.
+    pub fn history_absent(&self, item: u64) {
+        self.read.lock().expect("read").no_button.insert(item, Instant::now());
+        {
+            let mut open = self.open.lock().expect("open list");
+            open.history.remove(&item);
+            open.history_urgent.remove(&item);
+        }
+        let mut panel = self.panel.lock().expect("panel");
+        if panel.item == Some(item) {
+            panel.history_waiting = false;
         }
     }
 
@@ -188,9 +258,21 @@ impl Marks {
         }
     }
 
+    /// The game said which items have an average price (see `averaged`).
+    pub fn learn_averages(&self, items: impl IntoIterator<Item = u64>) {
+        *self.averaged.write().expect("averages") = Some(items.into_iter().collect());
+    }
+
+    /// Whether the game offers the price history of `item`: only beside an average price, as
+    /// far as is known.
+    fn history_offered(&self, item: u64) -> bool {
+        self.averaged.read().expect("averages").as_ref().map_or(true, |averaged| averaged.contains(&item)) && !Read::lately(&self.read.lock().expect("read").no_button, &item)
+    }
+
     /// The service said the price history of `item` is waiting, and whether it was really missing.
     pub fn history_waiting(&self, item: u64, urgent: bool) {
-        if Read::lately(&self.read.lock().expect("read").histories, &item) {
+        let read_lately = Read::lately(&self.read.lock().expect("read").histories, &item);
+        if read_lately || !self.history_offered(item) {
             return;
         }
         let mut panel = self.panel.lock().expect("panel");
@@ -237,6 +319,7 @@ impl Marks {
 
     pub fn learn_order(&self, order: HashMap<u64, (u32, String, u32)>) {
         *self.order.write().expect("order") = order;
+        self.changed();
     }
 
     /// The items' names in the language the application speaks; none when it is French.
@@ -255,6 +338,64 @@ impl Marks {
 
     pub fn learn_icons(&self, icons: Icons) {
         *self.icons.write().expect("icons") = icons;
+        self.changed();
+    }
+
+    /// Brings back what earlier sessions learnt of the rows' writing, kept in `file`.
+    pub fn remember_writing(&self, file: Option<PathBuf>) {
+        *self.writing.lock().expect("writing") = crate::writing::Writing::open(file);
+    }
+
+    /// Whether the writing of every row is worth measuring while little of it is known.
+    pub fn writing_young(&self) -> bool {
+        self.writing.lock().expect("writing").measured() < 300
+    }
+
+    /// What `items` write on a row, as the reference says, for those it knows.
+    fn written(&self, items: &[u64]) -> Vec<(u64, String, u32, Option<bool>)> {
+        let order = self.order.read().expect("order");
+        let averaged = self.averaged.read().expect("averages");
+        items.iter().filter_map(|item| order.get(item).map(|(level, name, _)| (*item, name.clone(), *level, averaged.as_ref().map(|averaged| averaged.contains(item))))).collect()
+    }
+
+    /// Rows recognised for sure wrote `texts`: what each item writes is learnt from them.
+    pub fn saw_writing(&self, texts: &[(u64, locator::RowText)]) {
+        let mut writing = self.writing.lock().expect("writing");
+        for (item, text) in texts {
+            if let Some((item, name, level, averaged)) = self.written(&[*item]).pop() {
+                writing.saw(&crate::writing::Written { item, name: &name, level, averaged }, text);
+            }
+        }
+        let order = self.order.read().expect("order");
+        writing.settle(|item| order.get(&item).map(|(level, name, _)| (name.clone(), *level)));
+    }
+
+    /// What rows of `item` wrote when seen for sure, if any: (width of the name, lines).
+    #[cfg(test)]
+    pub fn measured_writing(&self, item: u64) -> Option<(f32, u8)> {
+        self.writing.lock().expect("writing").measured_of(item)
+    }
+
+    /// Two rows that could each be either of the same two items, shown together: which is
+    /// which by what they write, when that is sure (see `Writing::tell_pair`).
+    pub fn tell_pair(&self, items: &[u64], texts: (&locator::RowText, &locator::RowText)) -> Option<(u64, u64)> {
+        let written = self.written(items);
+        let [(a, a_name, a_level, a_averaged), (b, b_name, b_level, b_averaged)] = &written[..] else {
+            return None;
+        };
+        let a = crate::writing::Written { item: *a, name: a_name, level: *a_level, averaged: *a_averaged };
+        let b = crate::writing::Written { item: *b, name: b_name, level: *b_level, averaged: *b_averaged };
+        self.writing.lock().expect("writing").tell_pair((&a, &b), texts)
+    }
+
+    /// Which of `items`, that share a row's icon, the row is by what it writes, when that is sure.
+    pub fn tell_by_writing(&self, items: &[u64], text: &locator::RowText) -> Option<u64> {
+        let written = self.written(items);
+        if written.len() != items.len() {
+            return None;
+        }
+        let candidates: Vec<crate::writing::Written> = written.iter().map(|(item, name, level, averaged)| crate::writing::Written { item: *item, name, level: *level, averaged: *averaged }).collect();
+        self.writing.lock().expect("writing").tell(&candidates, text)
     }
 
     /// Brings back what earlier sessions learnt, kept in `file`.
@@ -262,62 +403,100 @@ impl Marks {
         let prints: HashMap<u64, Vec<f32>> =
             file.as_ref().and_then(|file| fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
         *self.learnt.lock().expect("learnt") = Learnt { prints, once: HashMap::new(), file };
+        self.changed();
     }
 
     /// Another game has come to the front: the list and the item that were open are not its own.
     pub fn forget(&self) {
         *self.open.lock().expect("open list") = Open::default();
+        self.changed();
         *self.panel.lock().expect("panel") = Panel::default();
     }
 
-    /// The player opened a list: nothing is known to be waiting until the service answers.
-    pub fn opened(&self, items: Vec<u64>) {
-        *self.open.lock().expect("open list") = Open { items, ..Open::default() };
+    /// The game was sent the list of a category, beside those it had or again: nothing is
+    /// known to be waiting in it until the service answers.
+    pub fn opened(&self, category: u64, items: Vec<u64>) {
+        let before: HashSet<u64> = self.showable_of(category).into_iter().collect();
+        let mut open = self.open.lock().expect("open list");
+        open.drop_states(&before);
+        match open.lists.iter_mut().find(|(open, _)| *open == category) {
+            Some((_, listed)) => *listed = items,
+            None => open.lists.push((category, items)),
+        }
+        drop(open);
+        self.changed();
     }
 
-    /// Every item the open list can show on a row: those on sale, which the game names, and
-    /// the others of the same kinds, which it lists all the same with nothing to buy. Their
-    /// prices are worth a look too: "nobody sells it here" is something the others do not
-    /// know yet. Without the reference of items, only those on sale are known.
+    /// The categories whose lists are open, in the order they came.
+    pub fn categories(&self) -> Vec<u64> {
+        self.open.lock().expect("open list").lists.iter().map(|(category, _)| *category).collect()
+    }
+
+    /// Every item the open lists can show on a row (see `showable_of`).
+    #[cfg(test)]
     pub fn showable(&self) -> Vec<u64> {
+        let items: Vec<u64> = self.open.lock().expect("open list").items().copied().collect();
+        self.showable_among(items)
+    }
+
+    /// Every item the list of `category` can show on a row: those on sale, which the game
+    /// names, and the others of the same kinds, which it lists all the same with nothing to
+    /// buy. Their prices are worth a look too: "nobody sells it here" is something the others
+    /// do not know yet. Without the reference of items, only those on sale are known. Nothing
+    /// when that list is not open.
+    pub fn showable_of(&self, category: u64) -> Vec<u64> {
+        let items = self.open.lock().expect("open list").lists.iter().find(|(open, _)| *open == category).map(|(_, items)| items.clone()).unwrap_or_default();
+        self.showable_among(items)
+    }
+
+    fn showable_among(&self, mut all: Vec<u64>) -> Vec<u64> {
         let order = self.order.read().expect("order");
-        let open = self.open.lock().expect("open list");
-        let kinds: HashSet<u32> = open.items.iter().filter_map(|item| order.get(item).map(|entry| entry.2)).collect();
-        let mut all: Vec<u64> = open.items.clone();
-        let listed: HashSet<u64> = all.iter().copied().collect();
+        let kinds: HashSet<u32> = all.iter().filter_map(|item| order.get(item).map(|entry| entry.2)).collect();
+        let mut listed: HashSet<u64> = HashSet::new();
+        all.retain(|item| listed.insert(*item));
         let mut others: Vec<u64> = order.iter().filter(|(item, entry)| kinds.contains(&entry.2) && !listed.contains(item)).map(|(item, _)| *item).collect();
         others.sort_unstable();
         all.extend(others);
         all
     }
 
-    /// The service said which items of the open list are waiting.
-    pub fn waiting(&self, items: impl IntoIterator<Item = u64>) {
-        let shown: HashSet<u64> = self.showable().into_iter().collect();
+    /// The service said which items of the list of `category` are waiting. What it says of
+    /// that list replaces what it said of it before, and leaves the other lists as they are.
+    pub fn waiting(&self, category: u64, items: impl IntoIterator<Item = u64>) {
+        let shown: HashSet<u64> = self.showable_of(category).into_iter().collect();
         let mut open = self.open.lock().expect("open list");
         let read = self.read.lock().expect("read");
-        open.waiting = items.into_iter().filter(|item| shown.contains(item) && !Read::lately(&read.prices, item)).collect();
+        open.waiting.retain(|item| !shown.contains(item));
+        open.waiting.extend(items.into_iter().filter(|item| shown.contains(item) && !Read::lately(&read.prices, item)));
     }
 
-    /// The service said which of the waiting items were really missing. Call after `waiting`.
-    pub fn urgent(&self, items: impl IntoIterator<Item = u64>) {
+    /// The service said which of the waiting items of that list were really missing. Call
+    /// after `waiting`.
+    pub fn urgent(&self, category: u64, items: impl IntoIterator<Item = u64>) {
+        let shown: HashSet<u64> = self.showable_of(category).into_iter().collect();
         let mut open = self.open.lock().expect("open list");
-        open.urgent = items.into_iter().filter(|item| open.waiting.contains(item)).collect();
+        open.urgent.retain(|item| !shown.contains(item));
+        let told: Vec<u64> = items.into_iter().filter(|item| shown.contains(item) && open.waiting.contains(item)).collect();
+        open.urgent.extend(told);
     }
 
-    /// The service said which of the waiting price histories were really missing. Call after
-    /// `histories`.
-    pub fn urgent_histories(&self, items: impl IntoIterator<Item = u64>) {
+    /// The service said which of the waiting price histories of that list were really
+    /// missing. Call after `histories`.
+    pub fn urgent_histories(&self, category: u64, items: impl IntoIterator<Item = u64>) {
+        let shown: HashSet<u64> = self.showable_of(category).into_iter().collect();
         let mut open = self.open.lock().expect("open list");
-        open.history_urgent = items.into_iter().filter(|item| open.history.contains(item)).collect();
+        open.history_urgent.retain(|item| !shown.contains(item));
+        let told: Vec<u64> = items.into_iter().filter(|item| shown.contains(item) && open.history.contains(item)).collect();
+        open.history_urgent.extend(told);
     }
 
-    /// The service said which items of the open list have their price history waiting.
-    pub fn histories(&self, items: impl IntoIterator<Item = u64>) {
-        let shown: HashSet<u64> = self.showable().into_iter().collect();
+    /// The service said which items of the list of `category` have their price history waiting.
+    pub fn histories(&self, category: u64, items: impl IntoIterator<Item = u64>) {
+        let shown: HashSet<u64> = self.showable_of(category).into_iter().filter(|item| self.history_offered(*item)).collect();
         let mut open = self.open.lock().expect("open list");
         let read = self.read.lock().expect("read");
-        open.history = items.into_iter().filter(|item| shown.contains(item) && !Read::lately(&read.histories, item)).collect();
+        open.history.retain(|item| !shown.contains(item));
+        open.history.extend(items.into_iter().filter(|item| shown.contains(item) && !Read::lately(&read.histories, item)));
     }
 
     /// The player looked at an item: it is not waiting any more, and the row under the mouse
@@ -351,6 +530,7 @@ impl Marks {
         match learnt.once.insert(item, print.clone()) {
             Some(before) if likeness(&before, &print) >= SAME_ICON => {
                 learnt.prints.insert(item, print);
+                self.changed();
                 if let Some(file) = &learnt.file {
                     if let Some(folder) = file.parent() {
                         let _ = fs::create_dir_all(folder);
@@ -368,12 +548,88 @@ impl Marks {
     /// The items a row could be: the one whose icon it shows, and any other of the list that
     /// looks the same. Empty when the row is not recognised.
     pub fn could_be(&self, row: &Row) -> Vec<u64> {
+        let universe = self.universe();
+        // The row is compared with every print there is to compare with: its own is prepared
+        // once, and each comparison is a single pass (same result as `Row::alike`).
+        let (from, to) = (row.read.0 * GRID * 3, row.read.1 * GRID * 3);
+        let mine = normalised(row.print[from..to].to_vec());
+        let count = (to - from).max(1) as f32;
+        let compare = |print: &[f32]| -> f32 {
+            let (mut both, mut sum, mut squares) = (0f32, 0f32, 0f32);
+            for (a, b) in mine.iter().zip(&print[from..to]) {
+                both += a * b;
+                sum += b;
+                squares += b * b;
+            }
+            both / (squares - sum * sum / count).max(1e-12).sqrt()
+        };
+        let scored: Vec<(f32, &Vec<u64>)> = universe.iter().map(|(items, print)| (compare(print), items)).collect();
+        let best = scored.iter().map(|(score, _)| *score).fold(f32::MIN, f32::max);
+        if best < RECOGNISED {
+            return Vec::new();
+        }
+        // An item may be there twice, as the reference draws it and as it was learnt.
+        let mut items: Vec<u64> = scored.into_iter().filter(|(score, _)| *score >= best - AS_GOOD).flat_map(|(_, items)| items.iter().copied()).collect();
+        items.sort_unstable();
+        items.dedup();
+        items
+    }
+
+    /// Every print a row may show, with the items each stands for: worked out again only when
+    /// the lists, the reference or what was learnt have changed, not for every row.
+    fn universe(&self) -> Arc<Vec<(Vec<u64>, Vec<f32>)>> {
+        let version = self.version.load(std::sync::atomic::Ordering::Relaxed);
+        if let Some((at, universe)) = self.universe.lock().expect("universe").as_ref() {
+            if *at == version {
+                return universe.clone();
+            }
+        }
+        // A list shows one kind of item, or a few: only items of the categories on sale in the
+        // lists the game was sent can be on a row, sold or not.
+        let order = self.order.read().expect("order");
+        let (listed, kinds): (HashSet<u64>, HashSet<u32>) = {
+            let open = self.open.lock().expect("open list");
+            (open.items().copied().collect(), open.items().filter_map(|item| order.get(item).map(|entry| entry.2)).collect())
+        };
+        let possible = |item: &u64| kinds.is_empty() || listed.contains(item) || order.get(item).is_some_and(|entry| kinds.contains(&entry.2));
+        let icons = self.icons.read().expect("icons");
+        let learnt = self.learnt.lock().expect("learnt");
+        // What every item looks like: as the reference says, and as learnt from the player's
+        // clicks. Items nobody sells are in the game's list too, so all are compared.
+        let mut universe: Vec<(Vec<u64>, Vec<f32>)> = Vec::new();
+        for (icon, print) in &icons.prints {
+            let items: Vec<u64> = icons.items_of.get(icon).into_iter().flatten().copied().filter(&possible).collect();
+            if !items.is_empty() {
+                universe.push((items, print.clone()));
+            }
+        }
+        // What was learnt for an item holds for those the reference draws the same: they
+        // cannot be told apart by their icon, whichever of them the player clicked.
+        for (item, print) in learnt.prints.iter().filter(|(item, _)| possible(item)) {
+            let twins = icons.of_item.get(item).and_then(|icon| icons.items_of.get(icon));
+            let mut items = vec![*item];
+            items.extend(twins.into_iter().flatten().copied().filter(|twin| possible(twin) && twin != item));
+            universe.push((items, print.clone()));
+        }
+        let universe = Arc::new(universe);
+        *self.universe.lock().expect("universe") = Some((version, universe.clone()));
+        universe
+    }
+
+    /// Something a row may show has changed: the prints are gathered again.
+    fn changed(&self) {
+        self.version.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// How 0.4.0 worked out what a row could be, kept to measure what the change costs.
+    #[cfg(test)]
+    pub fn could_be_as_in_0_4_0(&self, row: &Row) -> Vec<u64> {
         // A list shows one kind of item, or a few: only items of the categories on sale in it
         // can be on a row, sold or not.
         let order = self.order.read().expect("order");
         let (listed, kinds): (HashSet<u64>, HashSet<u32>) = {
             let open = self.open.lock().expect("open list");
-            (open.items.iter().copied().collect(), open.items.iter().filter_map(|item| order.get(item).map(|entry| entry.2)).collect())
+            (open.items().copied().collect(), open.items().filter_map(|item| order.get(item).map(|entry| entry.2)).collect())
         };
         let possible = |item: &u64| kinds.is_empty() || listed.contains(item) || order.get(item).is_some_and(|entry| kinds.contains(&entry.2));
         let icons = self.icons.read().expect("icons");
@@ -424,98 +680,6 @@ impl Marks {
         items
     }
 
-    /// Tells look-alike items apart by where their row sits in the list. `rows` holds, top to
-    /// bottom, the items each visible row could be (none when it was not recognised).
-    ///
-    /// The game sorts its list; rows that can only be one item show how. A row that could be
-    /// several is the one whose level and name fit between its neighbours, when one alone
-    /// does, whichever way the list may be sorted.
-    ///
-    /// When that is not enough (no sure row on one side, or a row that was not recognised at
-    /// all), rows are counted: unless the player
-    /// filters it, the list shows every item of its categories, so a row sits exactly as many
-    /// places after a sure one as its item does in the sorted category. That is only trusted
-    /// when the sure rows themselves sit exactly where it says.
-    pub fn tell_apart(&self, rows: &mut [Vec<u64>]) {
-        if rows.iter().all(|items| items.len() == 1) {
-            return;
-        }
-        let order = self.order.read().expect("order");
-        let key = |item: &u64| order.get(item).map(|(level, name, _)| (*level, name.as_str()));
-        // The ways a list can be sorted: by level then name, by name, each both ways.
-        let before = |way: usize, a: (u32, &str), b: (u32, &str)| match way {
-            0 => a < b,
-            1 => (std::cmp::Reverse(a.0), a.1) < (std::cmp::Reverse(b.0), b.1),
-            2 => a.1 < b.1,
-            3 => a.1 > b.1,
-            _ => a > b,
-        };
-        let sure: Vec<(usize, (u32, &str))> =
-            rows.iter().enumerate().filter(|(_, items)| items.len() == 1).filter_map(|(at, items)| Some((at, key(&items[0])?))).collect();
-        if sure.len() < 2 {
-            return;
-        }
-        let ways: Vec<usize> = (0..5).filter(|way| sure.windows(2).all(|pair| before(*way, pair[0].1, pair[1].1))).collect();
-        if ways.is_empty() {
-            return; // sorted some other way (by price), or a row was taken for another item
-        }
-        let mut told: Vec<(usize, u64)> = Vec::new();
-        for (at, items) in rows.iter().enumerate().filter(|(_, items)| items.len() > 1) {
-            let Some(keys) = items.iter().map(|item| key(item)).collect::<Option<Vec<_>>>() else {
-                continue;
-            };
-            let above = sure.iter().rev().find(|(place, _)| *place < at).map(|(_, key)| *key);
-            let below = sure.iter().find(|(place, _)| *place > at).map(|(_, key)| *key);
-            let fitting = |way: usize| -> Vec<u64> {
-                let fits = |key: (u32, &str)| above.map_or(true, |above| before(way, above, key)) && below.map_or(true, |below| before(way, key, below));
-                items.iter().zip(&keys).filter(|(_, key)| fits(**key)).map(|(item, _)| *item).collect()
-            };
-            let first = fitting(ways[0]);
-            if first.len() == 1 && ways.iter().all(|way| fitting(*way) == first) {
-                told.push((at, first[0]));
-            }
-        }
-        // By count. The whole category, sorted each way the list may be.
-        let kinds: HashSet<u32> = sure.iter().filter_map(|(at, _)| order.get(&rows[*at][0]).map(|entry| entry.2)).collect();
-        let listed: HashSet<u64> = self.open.lock().expect("open list").items.iter().copied().collect();
-        let shows_unsold = sure.iter().any(|(at, _)| !listed.contains(&rows[*at][0]));
-        let mut by_count: Vec<Vec<Option<u64>>> = Vec::new();
-        for way in &ways {
-            let mut category: Vec<(u64, (u32, &str))> =
-                order.iter().filter(|(_, entry)| kinds.contains(&entry.2)).map(|(item, (level, name, _))| (*item, (*level, name.as_str()))).collect();
-            category.sort_by(|a, b| if before(*way, a.1, b.1) { std::cmp::Ordering::Less } else if before(*way, b.1, a.1) { std::cmp::Ordering::Greater } else { a.0.cmp(&b.0) });
-            let place: HashMap<u64, i64> = category.iter().enumerate().map(|(place, (item, _))| (*item, place as i64)).collect();
-            let placed: Vec<(i64, i64)> = sure.iter().filter_map(|(at, _)| Some((*at as i64, *place.get(&rows[*at][0])?))).collect();
-            // The sure rows must be exactly as far apart on screen as in the category.
-            if placed.len() < 3 || !placed.windows(2).all(|pair| pair[1].0 - pair[0].0 == pair[1].1 - pair[0].1) {
-                continue;
-            }
-            let (row, rank) = placed[0];
-            by_count.push(
-                rows.iter()
-                    .enumerate()
-                    .map(|(at, items)| {
-                        // The item that sits there in the category: it names a row that was
-                        // not recognised, and picks among those a row could be.
-                        let there = usize::try_from(rank + at as i64 - row).ok().and_then(|place| category.get(place)).map(|(item, _)| *item)?;
-                        // With the game's "on sale only" filter the list skips what nobody
-                        // sells: a row that was not recognised is only named when the item is
-                        // on sale, or when the screen shows that unsold items are listed.
-                        let nameable = if items.is_empty() { shows_unsold || listed.contains(&there) } else { items.contains(&there) };
-                        (items.len() != 1 && nameable).then_some(there)
-                    })
-                    .collect(),
-            );
-        }
-        // Every way of sorting that counts right must name the same item.
-        if let Some((first, others)) = by_count.split_first() {
-            told.extend(first.iter().enumerate().filter_map(|(at, item)| Some((at, (*item)?))).filter(|(at, item)| others.iter().all(|other| other[*at] == Some(*item))));
-        }
-        for (at, item) in told {
-            rows[at] = vec![item];
-        }
-    }
-
     /// Whether anything of the open list is waiting at all.
     pub fn any_waiting(&self) -> bool {
         let open = self.open.lock().expect("open list");
@@ -534,17 +698,32 @@ impl Marks {
         };
         let gain = items.iter().map(earns).min().filter(|gain| *gain > 0)?;
         let at = |offset: f32| (offset * window.scale).round() as i32;
+        // Only over what shows of the marketplace: never over the window that hides the rest.
+        let (mut x, mut width) = (window.x + at(ROW_LEFT), at(ROW_WIDTH));
+        if let Some((left, right)) = window.shown {
+            let (from, to) = (x.max(left), (x + width - 1).min(right));
+            if to - from + 1 < width / 3 {
+                return None;
+            }
+            (x, width) = (from, to - from + 1);
+        }
         let place = (row.top + at(GAIN.0), row.top + at(GAIN.1));
         Some(Mark {
-            x: window.x + at(ROW_LEFT),
+            x,
             y: row.visible.0,
-            width: at(ROW_WIDTH),
+            width,
             height: row.visible.1 - row.visible.0 + 1,
             gain_y: (place.0 >= row.visible.0 && place.1 <= row.visible.1).then_some(place.0),
             gain,
             urgent: items.iter().all(|item| open.urgent.contains(item) || open.history_urgent.contains(item)),
             items: items.to_vec(),
         })
+    }
+
+    /// Whether the price of `item` is waiting for a look.
+    #[cfg(test)]
+    pub fn is_waiting(&self, item: u64) -> bool {
+        self.open.lock().expect("open list").waiting.contains(&item)
     }
 
     /// The marks for the rows visible on screen, each row recognised afresh.
@@ -581,7 +760,7 @@ mod tests {
     }
 
     fn window() -> Located {
-        Located { window: GameWindow::Market, x: 100, y: 50, width: 1045, scale: 1.0, title_scale: 1.0, score: 1.0 }
+        Located { window: GameWindow::Market, x: 100, y: 50, width: 1045, scale: 1.0, title_scale: 1.0, score: 1.0, shown: None }
     }
 
     fn row(top: i32, seed: u32) -> Row {
@@ -595,9 +774,9 @@ mod tests {
     #[test]
     fn marks_the_rows_that_show_a_waiting_item_and_follows_what_the_player_does() {
         let marks = marks();
-        marks.opened(vec![10, 11, 20, 30]);
+        marks.opened(1, vec![10, 11, 20, 30]);
         assert!(marks.for_rows(&window(), &rows()).is_empty());
-        marks.waiting([20, 30, 999]);
+        marks.waiting(1, [20, 30, 999]);
         let found = marks.for_rows(&window(), &rows());
         assert_eq!(found.iter().map(|mark| mark.y).collect::<Vec<_>>(), vec![338, 439]);
         assert_eq!((found[0].x, found[0].width, found[0].height, found[0].gain_y), (465, 652, 94, Some(345)));
@@ -612,9 +791,9 @@ mod tests {
     #[test]
     fn a_price_that_was_really_missing_earns_more_and_its_mark_says_so() {
         let marks = marks();
-        marks.opened(vec![10, 11, 20, 30]);
-        marks.waiting([20, 30]);
-        marks.urgent([30, 999]);
+        marks.opened(1, vec![10, 11, 20, 30]);
+        marks.waiting(1, [20, 30]);
+        marks.urgent(1, [30, 999]);
         let found = marks.for_rows(&window(), &rows());
         assert_eq!(found.iter().map(|mark| (mark.gain, mark.urgent)).collect::<Vec<_>>(), vec![(ITEM, false), (ITEM + URGENT, true)]);
         assert!(ITEM + URGENT > ITEM + HISTORY, "a missing price is worth more than an ordinary item with its history");
@@ -626,8 +805,8 @@ mod tests {
     fn the_true_icon_of_an_item_is_learnt_from_two_clicks_on_its_row() {
         // The reference says item 30 looks like icon 3; the game draws something else for it.
         let marks = marks();
-        marks.opened(vec![20, 30]);
-        marks.waiting([30]);
+        marks.opened(1, vec![20, 30]);
+        marks.waiting(1, [30]);
         let shown = vec![row(237, 2), row(338, 77)];
         assert!(marks.for_rows(&window(), &shown).is_empty());
         // The player opens item 30 with the mouse on the second row, twice.
@@ -637,32 +816,32 @@ mod tests {
         }
         // (Long enough later for the price to be due again.)
         marks.read.lock().expect("read").prices.clear();
-        marks.waiting([30]);
+        marks.waiting(1, [30]);
         assert_eq!(marks.for_rows(&window(), &shown).iter().map(|mark| mark.y).collect::<Vec<_>>(), vec![338]);
         // A click with the mouse outside any row teaches nothing.
         marks.looked_at(20);
         marks.learn_from_click(&shown, 900);
         marks.read.lock().expect("read").prices.clear();
-        marks.waiting([20]);
+        marks.waiting(1, [20]);
         assert_eq!(marks.for_rows(&window(), &shown).iter().map(|mark| mark.y).collect::<Vec<_>>(), vec![237]);
     }
 
     #[test]
     fn a_row_that_could_be_two_items_is_marked_only_if_both_are_waiting() {
         let marks = marks();
-        marks.opened(vec![10, 11, 20]);
-        marks.waiting([10]);
+        marks.opened(1, vec![10, 11, 20]);
+        marks.waiting(1, [10]);
         assert!(marks.for_rows(&window(), &rows()).is_empty());
-        marks.waiting([10, 11]);
+        marks.waiting(1, [10, 11]);
         assert_eq!(marks.for_rows(&window(), &rows()).iter().map(|mark| mark.y).collect::<Vec<_>>(), vec![237]);
     }
 
     #[test]
     fn a_row_says_what_its_price_and_its_history_earn_together() {
         let marks = marks();
-        marks.opened(vec![20, 30]);
-        marks.waiting([20]);
-        marks.histories([20, 30]);
+        marks.opened(1, vec![20, 30]);
+        marks.waiting(1, [20]);
+        marks.histories(1, [20, 30]);
         let gains = |marks: &Marks| marks.for_rows(&window(), &rows()).iter().map(|mark| (mark.y, mark.gain)).collect::<Vec<_>>();
         assert_eq!(gains(&marks), vec![(338, 15), (439, 10)]);
         marks.looked_at(20); // the item is open: its history is still to read
@@ -672,66 +851,12 @@ mod tests {
     }
 
     #[test]
-    fn look_alike_items_are_told_apart_by_their_place_in_the_list() {
-        let marks = marks();
-        let named = |level: u32, name: &str| (level, name.to_owned(), 1);
-        marks.learn_order(HashMap::from([(10, named(31, "Holy")), (11, named(51, "Oly")), (20, named(20, "Zed")), (30, named(40, "Beta")), (40, named(60, "Gamma"))]));
-        // Three sure rows show a list sorted by level: between levels 20 and 40 the
-        // look-alike can only be item 10, between 40 and 60 only item 11.
-        let mut rows = vec![vec![20], vec![10, 11], vec![30], vec![], vec![40]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[1], vec![10]);
-        let mut rows = vec![vec![20], vec![30], vec![10, 11], vec![40]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[2], vec![11]);
-        // Two sure rows could be sorted by level or by name: nothing is decided.
-        let mut rows = vec![vec![20], vec![10, 11], vec![30]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[1], vec![10, 11]);
-        // A list sorted some other way teaches nothing.
-        let mut rows = vec![vec![30], vec![20], vec![40], vec![10, 11]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[3], vec![10, 11]);
-    }
-
-    #[test]
-    fn a_look_alike_at_the_end_of_the_list_is_told_by_counting_rows() {
-        let marks = marks();
-        let named = |level: u32, name: &str| (level, name.to_owned(), 1);
-        // The whole category, by level: 20, 30, 40, 10 (level 42), 50, 11 (level 60).
-        marks.learn_order(HashMap::from([(20, named(20, "A")), (30, named(30, "B")), (40, named(40, "C")), (10, named(42, "D")), (50, named(50, "E")), (11, named(60, "F"))]));
-        // Nothing sure below the last row: both look-alikes come after level 40, but only
-        // item 10 is the very next item of the category.
-        let mut rows = vec![vec![20], vec![30], vec![40], vec![10, 11], vec![]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[3], vec![10]);
-        assert_eq!(rows[4], vec![50]); // the row that was not recognised is named by its place
-        // Unless the list may be skipping unsold items and nobody sells that one.
-        marks.opened(vec![20, 30, 40, 10]);
-        let mut rows = vec![vec![20], vec![30], vec![40], vec![10], vec![]];
-        marks.tell_apart(&mut rows);
-        assert!(rows[4].is_empty());
-        marks.opened(Vec::new());
-        // Two rows further down it can only be item 11.
-        let mut rows = vec![vec![20], vec![30], vec![40], vec![], vec![], vec![10, 11]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[5], vec![11]);
-        // A filtered list (level 30 is missing from the screen) cannot be counted.
-        let mut rows = vec![vec![20], vec![40], vec![50], vec![10, 11]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[3], vec![11]); // still told by its neighbours: only level 60 comes after 50
-        let mut rows = vec![vec![20], vec![40], vec![10, 11], vec![]];
-        marks.tell_apart(&mut rows);
-        assert_eq!(rows[2], vec![10, 11]);
-    }
-
-    #[test]
     fn a_look_alike_of_another_category_does_not_blur_a_row() {
         // Items 10 and 11 look the same, but 11 is not of the kind this list shows.
         let marks = marks();
         marks.learn_order(HashMap::from([(10, (1, "Ten".to_owned(), 1)), (11, (1, "Eleven".to_owned(), 2)), (20, (1, "Twenty".to_owned(), 1))]));
-        marks.opened(vec![10, 20]);
-        marks.waiting([10, 20]);
+        marks.opened(1, vec![10, 20]);
+        marks.waiting(1, [10, 20]);
         assert_eq!(marks.for_rows(&window(), &rows()).iter().map(|mark| mark.y).collect::<Vec<_>>(), vec![237, 338]);
     }
 
@@ -740,15 +865,15 @@ mod tests {
         // The list is opened again before the reading has reached the service, which still
         // says that the item is waiting.
         let marks = marks();
-        marks.opened(vec![20, 30]);
-        marks.waiting([20, 30]);
-        marks.histories([20]);
+        marks.opened(1, vec![20, 30]);
+        marks.waiting(1, [20, 30]);
+        marks.histories(1, [20]);
         marks.looked_at(20);
         marks.item_opened(20);
         marks.history_read(20);
-        marks.opened(vec![20, 30]);
-        marks.waiting([20, 30]);
-        marks.histories([20]);
+        marks.opened(1, vec![20, 30]);
+        marks.waiting(1, [20, 30]);
+        marks.histories(1, [20]);
         marks.item_opened(30);
         marks.item_opened(20);
         marks.history_waiting(20, false);
@@ -762,13 +887,13 @@ mod tests {
         // server. The price of 30 is wanted all the same, and really missing.
         let marks = marks();
         marks.learn_order(HashMap::from([(10, (1, "Ten".to_owned(), 1)), (20, (1, "Twenty".to_owned(), 1)), (30, (1, "Thirty".to_owned(), 1)), (40, (1, "Forty".to_owned(), 2))]));
-        marks.opened(vec![20]);
+        marks.opened(1, vec![20]);
         // Asked about: what is on sale first, then the others of its kind, and no other kind.
         assert_eq!(marks.showable(), vec![20, 10, 30]);
-        marks.waiting([20, 30, 40]);
-        marks.urgent([30]);
-        marks.histories([30, 40]);
-        marks.urgent_histories([30]);
+        marks.waiting(1, [20, 30, 40]);
+        marks.urgent(1, [30]);
+        marks.histories(1, [30, 40]);
+        marks.urgent_histories(1, [30]);
         let found = marks.for_rows(&window(), &rows());
         assert_eq!(found.iter().map(|mark| (mark.y, mark.gain, mark.urgent)).collect::<Vec<_>>(), vec![(338, ITEM, false), (439, ITEM + HISTORY + 2 * URGENT, true)]);
         // Opened, it is no longer waiting, sold or not.
@@ -781,8 +906,8 @@ mod tests {
     fn a_row_that_could_be_an_item_nobody_sells_is_not_marked() {
         // Items 10 and 11 look the same; only 10 is on sale, and the row may well be 11.
         let marks = marks();
-        marks.opened(vec![10, 20]);
-        marks.waiting([10, 20]);
+        marks.opened(1, vec![10, 20]);
+        marks.waiting(1, [10, 20]);
         assert_eq!(marks.for_rows(&window(), &rows()).iter().map(|mark| mark.y).collect::<Vec<_>>(), vec![338]);
     }
 
@@ -804,5 +929,96 @@ mod tests {
         marks.history_waiting(30, false);
         marks.item_closed(30);
         assert!(!marks.history_wanted());
+    }
+
+    #[test]
+    fn every_list_shown_at_once_is_marked_whichever_answer_comes_last() {
+        // Three categories ticked together (or a search across them): the game asks for the
+        // three at the same instant and the three lists arrive before any answer of the service.
+        let marks = marks();
+        marks.learn_order(HashMap::from([(10, (1, "Ten".to_owned(), 1)), (11, (1, "Eleven".to_owned(), 1)), (20, (1, "Twenty".to_owned(), 2)), (30, (1, "Thirty".to_owned(), 3))]));
+        marks.opened(1, vec![10, 11]);
+        marks.opened(2, vec![20]);
+        marks.opened(3, vec![30]);
+        assert_eq!(marks.categories(), vec![1, 2, 3]);
+        // One question per list, as before: each asks about its own items only.
+        assert_eq!((marks.showable_of(1), marks.showable_of(2), marks.showable_of(3)), (vec![10, 11], vec![20], vec![30]));
+        marks.waiting(1, [10, 11]);
+        marks.waiting(2, [20]);
+        marks.waiting(3, [30]);
+        let shown = |marks: &Marks| marks.for_rows(&window(), &rows()).iter().map(|mark| mark.y).collect::<Vec<_>>();
+        assert_eq!(shown(&marks), vec![237, 338, 439]);
+        // A later answer about one list leaves the others as they were.
+        marks.waiting(3, []);
+        assert_eq!(shown(&marks), vec![237, 338]);
+        // The marketplace closes: nothing of it is shown any more, and an answer that arrives
+        // afterwards brings nothing back.
+        marks.forget();
+        marks.waiting(2, [20]);
+        assert!(shown(&marks).is_empty() && marks.categories().is_empty());
+    }
+
+    #[test]
+    fn what_a_row_is_does_not_depend_on_its_place_in_the_list() {
+        // Items 10 and 11 share an icon; 20 and 30 have their own. The same four rows, sorted
+        // one way, the other way, and filtered: each row is the same thing wherever it sits.
+        let marks = marks();
+        marks.learn_order(HashMap::from([(10, (31, "Holy".to_owned(), 1)), (11, (51, "Oly".to_owned(), 1)), (20, (20, "Zed".to_owned(), 1)), (30, (40, "Beta".to_owned(), 1))]));
+        marks.opened(1, vec![10, 11, 20, 30]);
+        marks.waiting(1, [10, 20, 30]);
+        let at = |seed: u32, place: i32| row(237 + place * 101, seed);
+        for order in [vec![2, 1, 3], vec![3, 1, 2], vec![1, 2, 3], vec![1, 3], vec![1]] {
+            let shown: Vec<Row> = order.iter().enumerate().map(|(place, seed)| at(*seed, place as i32)).collect();
+            let found: Vec<(u32, Vec<u64>)> = order.iter().zip(&shown).map(|(seed, row)| (*seed, marks.could_be(row))).collect();
+            for (seed, items) in &found {
+                assert_eq!(items, &match seed { 1 => vec![10, 11], 2 => vec![20], _ => vec![30] }, "order {order:?}");
+            }
+            // The look-alike row is not guessed: 11 is not waiting, so it is not marked,
+            // wherever it is; the others are.
+            let marked: Vec<i32> = marks.for_rows(&window(), &shown).iter().map(|mark| mark.y).collect();
+            let expected: Vec<i32> = order.iter().enumerate().filter(|(_, seed)| **seed != 1).map(|(place, _)| 237 + place as i32 * 101).collect();
+            assert_eq!(marked, expected, "order {order:?}");
+        }
+        // Once both look-alikes are waiting, the row is marked wherever it is, with what the
+        // least of them earns.
+        marks.waiting(1, [10, 11, 20, 30]);
+        assert_eq!(marks.for_rows(&window(), &[at(1, 4)]).len(), 1);
+    }
+
+    #[test]
+    fn no_history_is_promised_for_an_item_the_game_shows_without_an_average_price() {
+        // As recorded on 2026-12-16: "Anneau Raille" (8721) is on sale, the service says its
+        // price history is waiting, but the game shows "Prix moyen : 0" and no button to
+        // read it. The ring was looked for in vain for as long as the panel stayed open.
+        let marks = marks();
+        marks.learn_averages([20, 30]);
+        marks.item_opened(8721);
+        marks.history_waiting(8721, true);
+        assert!(!marks.history_wanted());
+        // An item with an average price is pointed at as before.
+        marks.item_opened(30);
+        marks.history_waiting(30, false);
+        assert!(marks.history_wanted());
+        // Nor is it promised on its row: only its price earns there.
+        marks.learn_averages([20]);
+        marks.opened(1, vec![20, 30]);
+        marks.waiting(1, [30]);
+        marks.histories(1, [20, 30]);
+        let gains: Vec<(i32, u32)> = marks.for_rows(&window(), &rows()).iter().map(|mark| (mark.y, mark.gain)).collect();
+        assert_eq!(gains, vec![(338, HISTORY), (439, ITEM)]);
+    }
+
+    #[test]
+    fn a_mark_is_never_drawn_over_the_window_that_hides_part_of_the_marketplace() {
+        let marks = marks();
+        marks.opened(1, vec![20, 30]);
+        marks.waiting(1, [20, 30]);
+        // The inventory over the marketplace's right side, from x = 900 on.
+        let hidden = Located { shown: Some((100, 899)), ..window() };
+        let found = marks.for_rows(&hidden, &rows());
+        assert_eq!(found.iter().map(|mark| (mark.x, mark.x + mark.width - 1)).collect::<Vec<_>>(), vec![(465, 899), (465, 899)]);
+        // Almost all of the rows hidden: no mark at all rather than a sliver.
+        let hidden = Located { shown: Some((100, 600)), ..window() };
+        assert!(marks.for_rows(&hidden, &rows()).is_empty());
     }
 }

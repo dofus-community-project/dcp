@@ -250,3 +250,42 @@ fn the_price_history_button_is_found_where_it_is() {
         }
     }
 }
+
+/// The marketplace partly out of sight: under another window of the game (the inventory, an
+/// item's panel), or beyond an edge of the screen. Pictures named `<case>_<x>_<y>.png` (where
+/// it is) or `<case>_none.png` (it is not there), made from a recorded visit, in the folder
+/// `LOCATOR_HIDDEN` points at: never committed, like every picture of the game. At the size it
+/// was found at before, it is found again by what shows of it, and nowhere else.
+#[test]
+fn a_marketplace_partly_out_of_sight_is_found_by_what_shows_of_it() {
+    let Ok(folder) = std::env::var("LOCATOR_HIDDEN") else {
+        return;
+    };
+    let mut cases: Vec<PathBuf> = std::fs::read_dir(&folder).expect("cases").map(|entry| entry.expect("entry").path()).filter(|path| path.extension().is_some_and(|e| e == "png")).collect();
+    cases.sort();
+    assert!(!cases.is_empty(), "no case in {folder}");
+    let mut missed = Vec::new();
+    let total = cases.len();
+    for path in cases {
+        let name = path.file_stem().and_then(|stem| stem.to_str()).expect("name").to_owned();
+        let mut parts = name.rsplitn(3, '_');
+        let expected = match (parts.next(), parts.next()) {
+            (Some("none"), _) => None,
+            (Some(y), Some(x)) => Some((x.parse::<i32>().expect("x"), y.parse::<i32>().expect("y"))),
+            _ => panic!("{name}: not a case"),
+        };
+        let picture = Picture::load(&path);
+        let began = Instant::now();
+        let found = find(&picture.screen(), GameWindow::Market, 1.0);
+        println!("{name}: {:?} in {:?}", found.map(|at| (at.x, at.y, at.width, at.score, at.shown)), began.elapsed());
+        let right = match expected {
+            Some((x, y)) => found.is_some_and(|at| (at.x - x).abs() <= 2 && (at.y - y).abs() <= 2 && at.width == 1045),
+            None => found.is_none(),
+        };
+        if !right {
+            missed.push(name);
+        }
+    }
+    println!("{} of {total} cases right; missed: {missed:?}", total - missed.len());
+    assert!(missed.is_empty());
+}

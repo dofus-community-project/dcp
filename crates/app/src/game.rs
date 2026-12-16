@@ -15,6 +15,11 @@ use windows::Win32::UI::WindowsAndMessaging::{
 
 const GAME_EXECUTABLE: &str = "dofus.exe";
 
+/// Whether a program's file name (`Dofus.exe`, without its folder) is the game's.
+pub fn is_game_file(file: &str) -> bool {
+    file.eq_ignore_ascii_case(GAME_EXECUTABLE)
+}
+
 /// The game's client area, in screen pixels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Area {

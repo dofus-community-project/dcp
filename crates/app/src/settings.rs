@@ -366,6 +366,10 @@ pub fn folder() -> Option<PathBuf> {
     static SETTLED: OnceLock<Option<PathBuf>> = OnceLock::new();
     SETTLED
         .get_or_init(|| {
+            // A trial recording keeps everything in the folder it was given (see `debug`).
+            if let Some(trial) = variable("RECORD").filter(|_| cfg!(feature = "record")) {
+                return Some(PathBuf::from(trial));
+            }
             let root = PathBuf::from(std::env::var_os("LOCALAPPDATA")?);
             let (earlier, current) = (root.join(EARLIER_FOLDER), root.join(FOLDER));
             Some(if bring_over(&earlier, &current).is_ok() { current } else { earlier })

@@ -18,9 +18,12 @@ mod game;
 mod history;
 mod i18n;
 mod journal;
+mod list;
+mod market;
 mod marks;
 mod owners;
 mod personal;
+mod presence;
 mod selling;
 mod servers;
 mod service;
@@ -31,12 +34,14 @@ mod tally;
 mod update;
 mod window;
 mod workshop;
+mod writing;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use list::{List, ListMarks, Spot};
 use locator::{expected_scale, find, find_near, GameWindow, Screen};
 use protocol::{Definitions, Direction, Recognised, BUNDLED};
 use reader::channel::{connect, read_record};
@@ -51,9 +56,9 @@ use windows::Win32::Foundation::HWND;
 /// takes can be told to update (see `update`).
 pub const AGENT: &str = concat!("DCP/", env!("CARGO_PKG_VERSION"));
 
-/// Whether a game has been heard talking to its server during this run.
+/// Whether a game is open: an update does not restart the application while one is.
 pub fn playing(app: &AppHandle) -> bool {
-    app.state::<Latest>().0.lock().expect("latest reading").playing
+    app.state::<presence::Now>().get().open
 }
 use windows::Win32::UI::WindowsAndMessaging::{SetWindowDisplayAffinity, WDA_EXCLUDEFROMCAPTURE};
 
@@ -85,11 +90,14 @@ struct Reading {
     connected: bool,
     /// The capture service on this machine is from another release and must be reinstalled.
     outdated: bool,
-    /// The game has been seen talking to its server.
+    /// A game is on a server, as Windows says at this moment (see `presence`): what is said of
+    /// the game is never drawn from the last message heard.
     playing: bool,
+    /// A game is open, on a server or not (at its login screen).
+    open: bool,
     /// Name of the game server of the game in front, once recognised.
     server: Option<String>,
-    /// Names of the servers of every game heard lately: several can be open at once.
+    /// Names of the servers of every game on one now: several can be open at once.
     servers: Vec<String>,
     /// An account is signed in on this machine: without one there are no points to show.
     signed: bool,
@@ -112,6 +120,7 @@ fn tooltip(reading: &Reading) -> &'static str {
         (false, true, _) => i18n::text("tray.outdated"),
         (false, false, _) => i18n::text("tray.unallowed"),
         (true, _, true) => i18n::text("tray.playing"),
+        (true, _, false) if reading.open => i18n::text("tray.idle"),
         (true, _, false) => i18n::text("tray.waiting"),
     }
 }
@@ -137,40 +146,6 @@ pub(crate) fn reword(app: &AppHandle) {
 
 /// Identifier of the icon in the notification area.
 const TRAY: &str = "tray";
-
-/// The item the player has open at the marketplace, as the game server just described it.
-#[derive(Debug, Clone, Serialize)]
-struct OpenItem {
-    item: u64,
-    /// Each offer as (identifier of that very item, price for one).
-    offers: Vec<(u64, u64)>,
-    /// Lowest price for one unit, when anything is on sale by the unit.
-    cheapest: Option<u64>,
-    /// When nothing sells by the unit: the smallest lot on sale, as (how many, price).
-    lot: Option<(u32, u64)>,
-    /// The game gave one line with the best price of each lot size, as it does for what
-    /// stacks: that is not a count of listings.
-    summary: bool,
-}
-
-fn open_item(found: &Recognised) -> Option<OpenItem> {
-    let told = found.content.get("offers")?.list();
-    // Prices by lot size: 1, 10, 100, 1000.
-    let sizes = |offer: &protocol::Value| -> Vec<(u32, u64)> {
-        let prices = offer.get("prices").map(protocol::Value::list).unwrap_or_default();
-        prices.iter().zip([1u32, 10, 100, 1000]).filter_map(|(price, size)| Some((size, price.number().filter(|price| *price > 0)?))).collect()
-    };
-    let priced: Vec<Vec<(u32, u64)>> = told.iter().map(sizes).collect();
-    let summary = priced.len() == 1 && (priced[0].len() > 1 || priced[0].first().is_some_and(|(size, _)| *size > 1));
-    let lot = priced.iter().filter_map(|sizes| sizes.first().copied()).filter(|(size, _)| *size > 1).min();
-    let offers: Vec<(u64, u64)> = told
-        .iter()
-        .filter_map(|offer| Some((offer.get("offer").and_then(protocol::Value::number).unwrap_or(0), offer.get("prices")?.list().first()?.number()?)))
-        .filter(|(_, price)| *price > 0)
-        .collect();
-    let cheapest = offers.iter().map(|(_, price)| *price).min();
-    Some(OpenItem { item: found.reference?, lot: lot.filter(|_| cheapest.is_none()), summary, offers, cheapest })
-}
 
 /// How often the account's summary is asked for while the window is on screen, and while it
 /// is not. One small request each time: often enough for an access closed from the site to
@@ -213,29 +188,41 @@ impl Default for Counted {
     }
 }
 
-/// Tells the windows the state of the reading, with the latest counts, when either changed.
+/// Tells the windows the state of the reading, with the latest counts and where the games
+/// stand, when any of it changed.
 fn publish(app: &AppHandle, reading: &Reading) {
     let counted = app.state::<Counted>();
     let signed = !app.state::<settings::Shared>().get().token.is_empty();
-    let reading = &Reading {
-        shared: points_shown(signed, counted.of_account.load(Ordering::Relaxed), counted.tenths.load(Ordering::Relaxed)),
-        access: Some(counted.access.load(Ordering::Relaxed)).filter(|left| *left != UNKNOWN),
-        signed,
-        welcoming: app.state::<settings::Shared>().get().welcoming,
-        ..reading.clone()
-    };
+    let welcoming = app.state::<settings::Shared>().get().welcoming;
     {
         let state = app.state::<Latest>();
         let mut latest = state.0.lock().expect("latest reading");
-        if serde_json::to_string(&*latest).ok() == serde_json::to_string(reading).ok() {
+        // Where the games stand is read under the lock: whoever publishes last tells the latest.
+        let game = app.state::<presence::Now>().get();
+        let reading = Reading {
+            shared: points_shown(signed, counted.of_account.load(Ordering::Relaxed), counted.tenths.load(Ordering::Relaxed)),
+            access: Some(counted.access.load(Ordering::Relaxed)).filter(|left| *left != UNKNOWN),
+            signed,
+            welcoming,
+            playing: game.playing,
+            open: game.open,
+            // The game in front is only named while its server is one of those played on.
+            server: reading.server.clone().filter(|name| game.servers.contains(name)),
+            servers: game.servers,
+            ..reading.clone()
+        };
+        if serde_json::to_string(&*latest).ok() == serde_json::to_string(&reading).ok() {
             return;
         }
-        *latest = reading.clone();
+        *latest = reading;
     }
+    // What is told is what stands now, not what this call brought: another call may have
+    // changed it in between, and the windows must be left with the latest.
+    let reading = app.state::<Latest>().0.lock().expect("latest reading").clone();
     if let Some(tray) = app.tray_by_id(TRAY) {
-        let _ = tray.set_tooltip(Some(tooltip(reading)));
+        let _ = tray.set_tooltip(Some(tooltip(&reading)));
     }
-    debug::tell(app, "reading", reading);
+    debug::tell(app, "reading", &reading);
 }
 
 /// Tells the windows where things stand again, when what changed is not the reading itself:
@@ -273,6 +260,7 @@ fn main() {
     let (for_overlays, for_reading) = (chosen.clone(), chosen.clone());
     let marks = marks::Marks::default();
     marks.remember(settings::folder().map(|folder| folder.join("icons-learnt.json")));
+    marks.remember_writing(settings::folder().map(|folder| folder.join("writing-learnt.json")));
     let sent = journal::Journal::open(settings::folder().map(|folder| folder.join("shared.log")), marks.clone());
     let (sent_for_window, sent_for_reading) = (sent.clone(), sent);
     // The player's fights: what waits to be sent is found again from one run to the next.
@@ -296,6 +284,7 @@ fn main() {
         }))
         .manage(chosen)
         .manage(Latest::default())
+        .manage(presence::Now::default())
         .manage(Counted::default())
         .manage(account::Pending::default())
         .manage(update::Found::default())
@@ -375,7 +364,10 @@ fn main() {
             let handle = app.handle().clone();
             sent_for_reading.attach(handle.clone());
             std::thread::spawn(move || read_game(&handle, &for_reading, &marks_for_reading, &noted, &in_front, sent_for_reading, fought_for_reading));
-            update::watch(app.handle().clone(), app.state::<settings::Shared>().inner().clone(), fought_for_update);
+            // A trial copy recording a visit never updates: what it would install is the player's.
+            if !debug::recording() {
+                update::watch(app.handle().clone(), app.state::<settings::Shared>().inner().clone(), fought_for_update);
+            }
             if let Some(seconds) = seconds {
                 let handle = app.handle().clone();
                 std::thread::spawn(move || {
@@ -391,9 +383,6 @@ fn main() {
 
 /// How long a change of the screen is waited for before the rest of the beat goes on.
 const FRAME_WAIT: Duration = Duration::from_millis(12);
-/// How long the list must have been at rest before its marks are shown.
-const SETTLED: Duration = Duration::from_millis(90);
-
 /// The game the player is in, or was last in, when several are open: the program its window
 /// belongs to (0 before any was seen), and how many times that has changed. The overlay only
 /// ever shows what the server said to that game.
@@ -451,48 +440,6 @@ impl Interest {
     }
 }
 
-/// What the overlay must show on the marketplace's list.
-#[derive(Debug, Clone, Default, PartialEq, Serialize)]
-struct ListMarks {
-    /// The list is scrolling: marks leave at once, without ceremony.
-    moving: bool,
-    marks: Vec<marks::Mark>,
-    /// Marks that have just gone because the player opened their item: the point is theirs.
-    earned: Vec<marks::Mark>,
-    /// The button of the open item's price history, when reading it is waiting.
-    history: Option<Spot>,
-    /// The same, just gone because the player read it.
-    history_earned: Option<Spot>,
-    /// What reading that history earns, in tenths of a point.
-    history_gain: u32,
-}
-
-/// A square to point at, in pixels of the game's client area.
-#[derive(Debug, Clone, Copy, PartialEq, Serialize)]
-struct Spot {
-    x: i32,
-    y: i32,
-    size: i32,
-}
-
-/// The marketplace's list as it is followed from one beat to the next.
-struct List {
-    rows: Vec<locator::Row>,
-    still_since: Instant,
-    /// What each row was recognised as, for as long as the list has not moved: hovering a row
-    /// or a tooltip passing over it changes what it looks like, not what it is.
-    known: HashMap<i32, Vec<u64>>,
-    /// Rows that could not be recognised, and when they were last tried.
-    tried: HashMap<i32, Instant>,
-    /// The strip of the list as it was last read: nothing is worked out again while it stays the same.
-    strip: Vec<u8>,
-    /// When rows were last told apart by their place in the list.
-    apart: Option<Instant>,
-    /// What each visible row was taken for, as last written to the journal while debugging.
-    told: Vec<(i32, Vec<u64>)>,
-    shown: ListMarks,
-}
-
 /// Shows the overlay over the game while the player is in it, tells it where the game's
 /// windows are, and which rows of the marketplace's list to mark.
 ///
@@ -513,10 +460,11 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
     let mut hidden: HashMap<GameWindow, locator::Located> = HashMap::new();
     let mut changed_since_look = true;
     let mut screen_copy: Option<desktop::Desktop> = None;
-    let mut list = List { rows: Vec::new(), still_since: Instant::now(), known: HashMap::new(), tried: HashMap::new(), strip: Vec::new(), apart: None, told: Vec::new(), shown: ListMarks::default() };
+    let mut list = List::new(Instant::now());
     let mut load = debug::Load::default();
     let mut history: Option<Spot> = None;
-    let mut history_looked = Instant::now();
+    let mut pointer = list::Pointer::default();
+    let mut recorded_mouse: Option<i32> = None;
     // Looks that found nothing since the game last spoke of a window: the player has probably
     // closed it, so it is looked for less often.
     let (mut misses, mut spoken) = (0u32, 0u64);
@@ -616,8 +564,11 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
             parts.extend(found.values().map(|at| title_band(area, at)));
             if let Some(market) = found.get(&GameWindow::Market) {
                 parts.push(list_strip(area, market));
+                // What the rows write is read on this column: it must be as fresh as the strip,
+                // not left from an older picture.
+                parts.push(list_text(area, market));
                 if marks.history_wanted() {
-                    parts.push(history_band(area, market));
+                    parts.extend(history_sides(area, market));
                     with_history = true;
                 }
             }
@@ -653,13 +604,19 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
         if changed && checked.elapsed() >= CHECK {
             checked = Instant::now();
             let began = Instant::now();
-            let moved: Vec<GameWindow> = found
-                .iter()
-                .filter(|(window, at)| !still_there(area, **window, at, &mut read))
-                .map(|(window, _)| *window)
-                .collect();
-            for window in moved {
-                found.remove(&window);
+            let checked: Vec<(GameWindow, Option<locator::Located>)> = found.iter().map(|(window, at)| (*window, still_there(area, *window, at, &mut read))).collect();
+            for (window, again) in checked {
+                match again {
+                    // Where it was; what shows of it may have changed (a window moved over it).
+                    Some(again) => {
+                        if let Some(at) = found.get_mut(&window) {
+                            at.shown = again.shown;
+                        }
+                    }
+                    None => {
+                        found.remove(&window);
+                    }
+                }
             }
             load.check += began.elapsed();
         }
@@ -673,6 +630,10 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
             let began = Instant::now();
             load.looks += 1;
             if let Some(pixels) = read(area) {
+                // A trial recording keeps now and then what a look that misses a window saw.
+                if misses % 4 == 0 {
+                    debug::picture("whole", 0, 0, area.width, area.height, &pixels);
+                }
                 let screen = Screen::new(&pixels, area.width as usize, area.height as usize, 4);
                 for window in wanted.iter().copied().filter(|window| !found.contains_key(window)).collect::<Vec<_>>() {
                     let key = (area.width, area.height, window);
@@ -716,26 +677,39 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
 
         // The price history button of the open item, while reading it is waiting. It is looked
         // for beside the marketplace, then only checked where it was found.
-        match (market, marks.history_wanted()) {
-            (Some(market), true) => {
-                if changed && have_history && history_looked.elapsed() >= HISTORY_LOOK {
-                    history_looked = Instant::now();
+        match (market, marks.history_item()) {
+            (Some(market), Some(item)) => {
+                // Only on a new picture: the same one would show the same.
+                if changed && have_history && pointer.due(item, Instant::now()) {
+                    let (began, checked) = (Instant::now(), history.is_some());
                     history = match history {
                         Some(spot) => {
                             let around = game::Area { x: area.x + spot.x - 6, y: area.y + spot.y - 6, width: spot.size as u32 + 12, height: spot.size as u32 + 12 };
                             read(around)
+                                .inspect(|pixels| debug::picture("spot", around.x - area.x, around.y - area.y, around.width, around.height, pixels))
                                 .and_then(|pixels| locator::history_button(&Screen::new(&pixels, around.width as usize, around.height as usize, 4), market.scale))
                                 .filter(|(x, y)| (x - 6).abs() <= 2 && (y - 6).abs() <= 2)
                                 .map(|_| spot)
                         }
-                        None => {
-                            let band = history_band(area, &market);
-                            let top = band.y - area.y;
-                            read(band)
-                                .and_then(|pixels| locator::history_button(&Screen::new(&pixels, band.width as usize, band.height as usize, 4), market.scale))
-                                .map(|(x, y)| Spot { x, y: y + top, size: (locator::HISTORY_BUTTON * market.scale).round() as i32 })
-                        }
+                        // The panel opens beside the marketplace: the band is searched on
+                        // either side of it, never on the marketplace itself.
+                        None => history_sides(area, &market).into_iter().find_map(|side| {
+                            let (left, top) = (side.x - area.x, side.y - area.y);
+                            read(side)
+                                .inspect(|pixels| debug::picture("band", left, top, side.width, side.height, pixels))
+                                .and_then(|pixels| locator::history_button(&Screen::new(&pixels, side.width as usize, side.height as usize, 4), market.scale))
+                                .map(|(x, y)| Spot { x: x + left, y: y + top, size: (locator::HISTORY_BUTTON * market.scale).round() as i32 })
+                        }),
                     };
+                    if pointer.looked(history.is_some(), Instant::now()) {
+                        // Looked for long enough: this panel has no such button.
+                        marks.history_absent(item);
+                    }
+                    if debug::recording() {
+                        let ms = began.elapsed().as_secs_f64() * 1000.0;
+                        let band = history_band(area, &market);
+                        debug::note("history_look", &serde_json::json!({ "item": item, "checked": checked, "found": history, "ms": ms, "band": (band.y - area.y, band.height) }));
+                    }
                 }
             }
             _ => history = None,
@@ -747,19 +721,41 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
                 if list_stale && list_read.elapsed() >= LIST_EVERY {
                     list_stale = false;
                     list_read = Instant::now();
-                    let rows = list_rows(area, &market, &mut read, &mut list.strip);
+                    let strip = list_strip(area, &market);
+                    // Nothing is worked out again while the strip stays the same.
+                    if let Some(pixels) = read(strip).filter(|pixels| *pixels != list.strip) {
+                        debug::picture("strip", strip.x - area.x, strip.y - area.y, strip.width, strip.height, &pixels);
+                        let rows = list::rows(&pixels, (strip.x - area.x, strip.y - area.y, strip.width, strip.height), &market);
+                        list.strip = pixels;
+                        list.seen(rows, Instant::now());
+                    }
                     load.strip += list_read.elapsed();
                     load.strips += 1;
-                    if let Some(rows) = rows {
-                        if rows.iter().map(|row| row.top).ne(list.rows.iter().map(|row| row.top)) {
-                            list.still_since = Instant::now();
-                            list.known.clear();
-                            list.tried.clear();
-                        }
-                        list.rows = rows;
-                    }
                 }
-                list_marks(area, &market, marks, &mut list)
+                let mouse_y = game::mouse_in(area).map(|(_, y)| y);
+                if debug::recording() && mouse_y != recorded_mouse {
+                    recorded_mouse = mouse_y;
+                    debug::note("mouse", &mouse_y);
+                }
+                // What the rows write, read in one go on the column of their names, levels and prices.
+                let fresh = found.contains_key(&GameWindow::Market);
+                let mut texts = |rows: &[locator::Row]| -> Vec<Option<locator::RowText>> {
+                    let column = list_text(area, &market);
+                    // Only the column kept fresh with each picture is read (see `parts`).
+                    let Some(pixels) = read(column).filter(|_| fresh) else {
+                        return vec![None; rows.len()];
+                    };
+                    debug::picture("rows", column.x - area.x, column.y - area.y, column.width, column.height, &pixels);
+                    let screen = Screen::new(&pixels, column.width as usize, column.height as usize, 4);
+                    let (left, top) = (column.x - area.x, column.y - area.y);
+                    let row_left = market.x + (locator::ROW_LEFT * market.scale).round() as i32;
+                    rows.iter().map(|row| locator::row_text(&screen, row_left - left, row.top - top, market.scale)).collect()
+                };
+                let now = list::marks(&market, marks, &mut list, mouse_y, Instant::now(), &mut texts);
+                if debug::on() {
+                    list.tell_rows();
+                }
+                now
             }
             None => ListMarks::default(),
         };
@@ -769,25 +765,21 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
     }
 }
 
-/// How often rows are told apart by their place in the list, while some are still in doubt.
-const APART: Duration = Duration::from_millis(300);
-
-/// How often a row of the list that was not recognised is tried again.
-const RETRY: Duration = Duration::from_secs(3);
-
 /// The list is read again at most this often while the picture keeps changing.
 const LIST_EVERY: Duration = Duration::from_millis(50);
-
-/// How often the price history button is looked for, or checked where it was found.
-const HISTORY_LOOK: Duration = Duration::from_millis(200);
 
 /// How often a window already found is checked.
 const CHECK: Duration = Duration::from_millis(100);
 
-/// The band that holds a window's title.
+/// The band that holds a window's title, within the game: deep enough for the marketplace's
+/// search field, which tells it when its right side is out of sight (see `locator`).
 fn title_band(area: game::Area, at: &locator::Located) -> game::Area {
-    let height = (90.0 * at.scale).round() as i32;
-    game::Area { x: area.x + at.x - 4, y: area.y + at.y - 4, width: at.width + 8, height: (height + 8) as u32 }
+    let deep = if at.window == GameWindow::Market { 170.0 } else { 90.0 };
+    let height = (deep * at.scale).round() as i32;
+    let (left, top) = ((at.x - 4).max(0), (at.y - 4).max(0));
+    let right = (at.x + at.width as i32 + 4).min(area.width as i32);
+    let bottom = (at.y + height + 4).min(area.height as i32);
+    game::Area { x: area.x + left, y: area.y + top, width: (right - left).max(1) as u32, height: (bottom - top).max(1) as u32 }
 }
 
 /// The strip of the marketplace's list that holds the icons of its rows.
@@ -801,6 +793,17 @@ fn list_strip(area: game::Area, market: &locator::Located) -> game::Area {
     }
 }
 
+/// The part of the marketplace's list where its rows write their names, levels and prices.
+fn list_text(area: game::Area, market: &locator::Located) -> game::Area {
+    let at = |offset: f32| (offset * market.scale).round() as i32;
+    game::Area {
+        x: area.x + market.x + at(locator::ROW_LEFT),
+        y: area.y + market.y + at(locator::LIST_TOP),
+        width: at(locator::ROW_WIDTH) as u32,
+        height: at(locator::LIST_BOTTOM - locator::LIST_TOP) as u32,
+    }
+}
+
 /// The band, across the game, where the open item's panel shows its price history button.
 fn history_band(area: game::Area, market: &locator::Located) -> game::Area {
     let top = (market.y - (10.0 * market.scale) as i32).max(0);
@@ -808,14 +811,27 @@ fn history_band(area: game::Area, market: &locator::Located) -> game::Area {
     game::Area { x: area.x, y: area.y + top, width: area.width, height: height as u32 }
 }
 
+/// The two parts of `history_band` on either side of the marketplace, within the game.
+fn history_sides(area: game::Area, market: &locator::Located) -> Vec<game::Area> {
+    let band = history_band(area, market);
+    let (left, right) = (market.x.clamp(0, area.width as i32), (market.x + market.width as i32).clamp(0, area.width as i32));
+    [(0, left), (right, area.width as i32)]
+        .into_iter()
+        .filter(|(from, to)| to - from >= (locator::HISTORY_BUTTON * market.scale) as i32 + 4)
+        .map(|(from, to)| game::Area { x: area.x + from, width: (to - from) as u32, ..band })
+        .collect()
+}
+
 /// Whether a window is still where it was found, judged on the band that holds its title.
-fn still_there(area: game::Area, window: GameWindow, at: &locator::Located, read: &mut impl FnMut(game::Area) -> Option<Vec<u8>>) -> bool {
+/// Returns it as found again there, in pixels of the game's client area.
+fn still_there(area: game::Area, window: GameWindow, at: &locator::Located, read: &mut impl FnMut(game::Area) -> Option<Vec<u8>>) -> Option<locator::Located> {
     let band = title_band(area, at);
-    let Some(pixels) = read(band) else {
-        return false;
-    };
+    let pixels = read(band)?;
     let screen = Screen::new(&pixels, band.width as usize, band.height as usize, 4);
-    find(&screen, window, at.title_scale).is_some_and(|again| (again.x - 4).abs() <= 2 && (again.y - 4).abs() <= 2 && again.width.abs_diff(at.width) <= 3)
+    let (left, top) = (band.x - area.x, band.y - area.y);
+    find(&screen, window, at.title_scale)
+        .filter(|again| (again.x + left - at.x).abs() <= 2 && (again.y + top - at.y).abs() <= 2 && again.width.abs_diff(at.width) <= 3)
+        .map(|again| locator::Located { x: again.x + left, y: again.y + top, shown: again.shown.map(|(from, to)| (from + left, to + left)), ..again })
 }
 
 /// Tells the overlay what to show on the list, when that has changed.
@@ -832,86 +848,8 @@ fn tell_list(app: &AppHandle, marks: &marks::Marks, list: &mut List, mut now: Li
     }
 }
 
-/// The rows of the marketplace's list, read on the thin strip of the screen that holds their
-/// left edge and their icons. In pixels of the game's client area.
-fn list_rows(area: game::Area, market: &locator::Located, read: &mut impl FnMut(game::Area) -> Option<Vec<u8>>, last: &mut Vec<u8>) -> Option<Vec<locator::Row>> {
-    let strip = list_strip(area, market);
-    let pixels = read(strip)?;
-    if pixels == *last {
-        return None; // the list has not changed: its rows stand
-    }
-    last.clone_from(&pixels);
-    let screen = Screen::new(&pixels, strip.width as usize, strip.height as usize, 4);
-    let (shift_x, shift_y) = (strip.x - area.x, strip.y - area.y);
-    let in_strip = locator::Located { x: market.x - shift_x, y: market.y - shift_y, ..*market };
-    // Windows gives its pictures with blue first.
-    let mut rows = locator::market_rows(&screen, &in_strip, true);
-    for row in &mut rows {
-        row.top += shift_y;
-        row.visible = (row.visible.0 + shift_y, row.visible.1 + shift_y);
-    }
-    Some(rows)
-}
-
-/// The marks for the marketplace's list as it was last seen.
-fn list_marks(area: game::Area, market: &locator::Located, marks: &marks::Marks, list: &mut List) -> ListMarks {
-    if list.still_since.elapsed() < SETTLED {
-        return ListMarks { moving: true, ..ListMarks::default() };
-    }
-    if let Some((_, mouse_y)) = game::mouse_in(area) {
-        // The row the player has just clicked is the item that opened, for as long as the
-        // list rests: no need to recognise it.
-        if let Some((top, item)) = marks.learn_from_click(&list.rows, mouse_y) {
-            list.known.insert(top, vec![item]);
-            list.tried.clear();
-        }
-    }
-    if !marks.any_waiting() {
-        list.known.clear(); // a new list, or nothing left to mark
-        list.tried.clear();
-        return ListMarks::default();
-    }
-    let (known, tried) = (&mut list.known, &mut list.tried);
-    // Recognised once per rest of the list. An unrecognised row is tried again now and then:
-    // the icons learnt change with time.
-    for row in &list.rows {
-        if known.contains_key(&row.top) || tried.get(&row.top).is_some_and(|at| at.elapsed() < RETRY) {
-            continue;
-        }
-        let items = marks.could_be(row);
-        if items.is_empty() {
-            tried.insert(row.top, Instant::now());
-        } else {
-            known.insert(row.top, items);
-        }
-    }
-    // Rows that could be several items: their place in the list may tell which.
-    // The same goes for rows that were not recognised. Tried now and then, not at every picture.
-    if list.rows.iter().any(|row| known.get(&row.top).map_or(true, |items| items.len() > 1)) && list.apart.map_or(true, |at| at.elapsed() >= APART) {
-        list.apart = Some(Instant::now());
-        let mut could_be: Vec<Vec<u64>> = list.rows.iter().map(|row| known.get(&row.top).cloned().unwrap_or_default()).collect();
-        marks.tell_apart(&mut could_be);
-        for (row, items) in list.rows.iter().zip(could_be) {
-            if items.len() == 1 {
-                known.insert(row.top, items);
-            }
-        }
-    }
-    let seen = list.rows.iter().filter_map(|row| marks.mark(market, row, known.get(&row.top)?)).collect();
-    if debug::on() {
-        let taken: Vec<(i32, Vec<u64>)> = list.rows.iter().map(|row| (row.top, known.get(&row.top).cloned().unwrap_or_default())).collect();
-        if taken != list.told {
-            debug::note("rows", &taken);
-            list.told = taken;
-        }
-    }
-    ListMarks { moving: false, marks: seen, ..ListMarks::default() }
-}
-
 /// Where the game says an item is when it is neither worn nor in a shortcut.
 const STORED: u64 = 63;
-/// The most items the service takes in one question about a list.
-const WAITING_AT_MOST: usize = 5000;
 
 /// How long a connection that has said nothing still counts as open when Windows could not
 /// be asked. A game that is open speaks far more often than this.
@@ -1061,8 +999,13 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
     let mut settled = Instant::now();
     let mut login = servers::Login::default();
     let mut window_shown = false;
-    // A replayed recording is old: nothing of it is shared or kept as the player's own.
-    let replaying = settings::variable("REPLAY").is_some();
+    // A replayed recording is old: nothing of it is shared or kept as the player's own. Nor is
+    // anything a trial copy hears while it records a visit (see `debug`).
+    let replaying = settings::variable("REPLAY").is_some() || debug::recording();
+    // Where the games stand, asked of Windows every second; what is heard only backs it up.
+    let heard = presence::Heard::default();
+    let (named, names) = (servers.clone(), Definitions::parse(BUNDLED).expect("bundled definitions are valid"));
+    presence::watch(app.clone(), heard.clone(), move |address| named.at(address).map(|server| (server, named.name(server, &names))), settings::variable("REPLAY").is_some());
     loop {
         let mut replayed = debug::replay();
         let reached = match debug::without_reader() {
@@ -1109,7 +1052,7 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
             // Study mode, off unless a file named `trace.on` sits in the data folder: every
             // message is appended to a local file, to work out a part of the game that is not
             // understood yet. Nothing of it is ever sent.
-            if let Some((flag, file)) = trace.as_ref().filter(|(flag, _)| flag.exists() && !chosen.get().welcoming) {
+            if let Some((flag, file)) = trace.as_ref().filter(|(flag, _)| (flag.exists() || debug::recording()) && !chosen.get().welcoming) {
                 use std::io::Write;
                 let _ = flag;
                 if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
@@ -1118,7 +1061,7 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                     let _ = writeln!(out, "{{\"t\": {:.3}, \"in\": {}, \"type\": \"{name}\", \"raw\": \"{raw}\"}}", record.unix_ms as f64 / 1000.0, record.incoming);
                 }
             }
-            reading.playing = true;
+            heard.note((*record.server.ip(), record.client));
             let direction = if record.incoming { Direction::In } else { Direction::Out };
             let Some((type_name, body)) = typed_payload(&record.bytes) else {
                 // Not a game message: the exchange with the connection server. The player's
@@ -1168,12 +1111,6 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                 }
             }
             clients.retain(|other, client| *other == key || client.heard.elapsed() < LIVE);
-            // The servers of the games that are open now, for the window; the one of the game
-            // in front is what the overlay names.
-            let mut live: Vec<u32> = clients.keys().filter_map(|(address, _)| servers.at(*address)).chain(server).collect();
-            live.sort_unstable();
-            live.dedup();
-            reading.servers = live.iter().map(|server| servers.name(*server, &definitions)).collect();
             let games = clients.len().max(1) + usize::from(!clients.contains_key(&key));
             let client = clients.entry(key).or_default();
             client.heard = Instant::now();
@@ -1231,18 +1168,12 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                     }
                 };
                 let observed = client.session.observe(&found);
+                // The marketplace: the lists shown, the item opened, what to ask about them.
+                market::heard(&found, &client.session, observed, server, marks).into_iter().for_each(&ask);
+                if debug::on() && shown && matches!(found.name.as_str(), "market_request" | "category_items") {
+                    debug::note("lists", &marks.categories());
+                }
                 if let Some((kind, reference)) = observed {
-                    // The player has just opened a list of items: which of them need a look?
-                    if let (true, Some(server)) = (kind == "liste", server) {
-                        let items: Vec<u64> =
-                            found.content.get("items").map(protocol::Value::list).unwrap_or_default().iter().filter_map(protocol::Value::number).collect();
-                        marks.opened(items);
-                        // Asked about every item the list can show, not only those on sale:
-                        // the game lists the others too, and their price is wanted as well.
-                        let mut items = marks.showable();
-                        items.truncate(WAITING_AT_MOST);
-                        ask(service::Lookup::Waiting { server, category: reference, items });
-                    }
                     // Only what the definitions describe of the message is queued, held or sent.
                     if let Some(body) = described(body).filter(|_| chosen.get().shares(kind) && !replaying) {
                         match server {
@@ -1359,30 +1290,12 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                         _ => {}
                     }
                 }
-                if found.name == "sales_history" {
-                    if let Some(item) = found.reference {
-                        marks.history_read(item);
-                    }
-                }
                 if found.name == "item_offers" {
-                    if let Some(item) = open_item(&found) {
-                        // The same message, empty, also says that a panel was closed: only the
-                        // one that answers the player's request is an item being opened.
-                        if observed.is_some() {
-                            marks.looked_at(item.item);
-                            marks.item_opened(item.item);
-                            if let Some(server) = server {
-                                ask(service::Lookup::History { server, item: item.item });
-                            }
-                        } else {
-                            marks.item_closed(item.item);
-                        }
+                    if let Some(item) = market::open_item(&found) {
                         if shown {
                             debug::tell(app, "market", &item);
                         }
-                        // Prices only mean something on the server they were read on.
                         if let Some(server) = server {
-                            ask(service::Lookup::Worth { server, item: item.item });
                             // The player holds some of these: what are theirs worth?
                             let rolls: Vec<Vec<(u64, u64)>> =
                                 client.owned.values().filter(|(kind, _, _)| *kind == item.item).map(|(_, roll, _)| roll.clone()).take(20).collect();
@@ -1398,7 +1311,6 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                 reported = Instant::now();
             }
         }
-        reading.playing = false;
         if replayed.is_some() {
             // The recording is over: leave the last state on screen until the trial ends.
             publish(app, &reading);
@@ -1412,59 +1324,6 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    fn varint(mut value: u64) -> Vec<u8> {
-        let mut out = Vec::new();
-        loop {
-            let byte = (value & 0x7f) as u8;
-            value >>= 7;
-            if value == 0 {
-                out.push(byte);
-                return out;
-            }
-            out.push(byte | 0x80);
-        }
-    }
-
-    fn number(field: u64, value: u64) -> Vec<u8> {
-        [varint(field << 3), varint(value)].concat()
-    }
-
-    fn bytes(field: u64, content: &[u8]) -> Vec<u8> {
-        [varint(field << 3 | 2), varint(content.len() as u64), content.to_vec()].concat()
-    }
-
-    /// The offers of item 2438 as the game words them, each given by its prices by lot size.
-    fn offers(entries: &[&[u64]]) -> OpenItem {
-        let definitions = Definitions::parse(BUNDLED).expect("bundled definitions are valid");
-        let told: Vec<u8> = entries
-            .iter()
-            .enumerate()
-            .flat_map(|(at, prices)| bytes(2, &[number(1, 9000 + at as u64), bytes(2, &prices.iter().flat_map(|price| varint(*price)).collect::<Vec<_>>()), number(5, 2438)].concat()))
-            .collect();
-        let found = definitions.recognise(Direction::In, &[number(1, 16), told, number(3, 2438)].concat()).expect("offers");
-        open_item(&found).expect("open item")
-    }
-
-    #[test]
-    fn the_bar_says_the_cheapest_unit_and_counts_listings_of_single_items() {
-        let open = offers(&[&[125_000, 0, 0, 0], &[98_000, 0, 0, 0]]);
-        assert_eq!((open.cheapest, open.lot, open.summary, open.offers.len()), (Some(98_000), None, false, 2));
-        let one = offers(&[&[125_000, 0, 0, 0]]);
-        assert_eq!((one.cheapest, one.summary, one.offers.len()), (Some(125_000), false, 1));
-    }
-
-    #[test]
-    fn what_stacks_is_not_counted_as_one_listing_nor_said_absent_when_sold_by_lots_only() {
-        // One line with the best price of each lot size: not a count of listings.
-        let stacked = offers(&[&[120, 1_100, 10_500, 0]]);
-        assert_eq!((stacked.cheapest, stacked.lot, stacked.summary), (Some(120), None, true));
-        // Nothing by the unit: the smallest lot is said, not "nothing on sale".
-        let lots = offers(&[&[0, 1_100, 10_500, 0]]);
-        assert_eq!((lots.cheapest, lots.lot, lots.summary), (None, Some((10, 1_100)), true));
-        let none = offers(&[]);
-        assert_eq!((none.cheapest, none.lot, none.summary), (None, None, false));
-    }
 
     #[test]
     fn only_the_game_in_front_reaches_the_overlay() {
@@ -1559,11 +1418,57 @@ mod tests {
         let reading = |connected, outdated, playing| Reading { known: true, connected, outdated, playing, ..Reading::default() };
         assert_eq!(tooltip(&reading(true, false, true)), "DCP : à l'écoute de ton jeu");
         assert_eq!(tooltip(&reading(true, false, false)), "DCP : en attente du jeu");
+        // The game open, at its login screen: said as such, and not as listened to.
+        assert_eq!(tooltip(&Reading { open: true, ..reading(true, false, false) }), "DCP : Dofus ouvert, en attente de ta connexion");
+        assert_eq!(tooltip(&Reading { open: true, ..reading(true, false, true) }), "DCP : à l'écoute de ton jeu");
+        // The capture service is not there (stopped, or never allowed): whatever the game does,
+        // nothing says it is listened to.
+        for (open, playing) in [(true, true), (true, false), (false, false)] {
+            assert_eq!(tooltip(&Reading { open, ..reading(false, false, playing) }), "DCP : écoute pas encore autorisée");
+            assert_eq!(tooltip(&Reading { open, ..reading(false, true, playing) }), "DCP : écoute à mettre à jour");
+        }
         assert_eq!(tooltip(&Reading::default()), "DCP");
         // The first-launch setup is not over: whatever the game does, that is what is said.
         for (connected, playing) in [(true, true), (true, false), (false, false)] {
             assert_eq!(tooltip(&Reading { welcoming: true, ..reading(connected, false, playing) }), "DCP : configuration à terminer, rien n'est écouté");
         }
         assert_eq!(tooltip(&Reading { welcoming: true, ..Reading::default() }), "DCP : configuration à terminer, rien n'est écouté");
+    }
+
+    /// The marketplace partly out of sight, in the pictures made from a recorded visit (see
+    /// `locator`'s tests, `LOCATOR_HIDDEN`, and `cases` in the folder `DCP_BENCH_VISIT` points
+    /// at): once found, it is followed on the band of its title as it is, instead of being lost
+    /// and looked for on the whole screen four times a second.
+    #[test]
+    fn a_marketplace_partly_out_of_sight_stays_followed() {
+        let Some(folder) = std::env::var_os("DCP_BENCH_VISIT").map(|folder| std::path::PathBuf::from(folder).join("cases")) else {
+            return;
+        };
+        let mut followed = 0;
+        for entry in std::fs::read_dir(&folder).expect("cases") {
+            let path = entry.expect("case").path();
+            let decoder = png::Decoder::new(std::fs::File::open(&path).expect("picture"));
+            let mut reader = decoder.read_info().expect("png header");
+            let mut rgb = vec![0; reader.output_buffer_size()];
+            let info = reader.next_frame(&mut rgb).expect("png data");
+            let (width, height) = (info.width as i32, info.height as i32);
+            let bgra: Vec<u8> = rgb.chunks_exact(3).flat_map(|pixel| [pixel[2], pixel[1], pixel[0], 255]).collect();
+            let area = game::Area { x: 0, y: 0, width: width as u32, height: height as u32 };
+            let Some(at) = find(&Screen::new(&bgra, width as usize, height as usize, 4), GameWindow::Market, 1.0) else {
+                continue;
+            };
+            let mut read = |part: game::Area| -> Option<Vec<u8>> {
+                (part.x >= 0 && part.y >= 0 && part.x + part.width as i32 <= width && part.y + part.height as i32 <= height).then(|| {
+                    (part.y..part.y + part.height as i32).flat_map(|y| bgra[((y * width + part.x) * 4) as usize..((y * width + part.x + part.width as i32) * 4) as usize].to_vec()).collect()
+                })
+            };
+            let again = still_there(area, GameWindow::Market, &at, &mut read);
+            assert!(again.is_some(), "{}: lost on the band of its title", path.display());
+            // What shows of it is the same, seen on the band or on the whole picture.
+            assert_eq!(again.and_then(|again| again.shown).map(|(from, to)| (from / 10, to / 10)), at.shown.map(|(from, to)| (from / 10, to / 10)), "{}", path.display());
+            followed += 1;
+        }
+        eprintln!("{followed} marketplaces followed on the band of their title");
+        assert!(followed >= 10);
     }
 }

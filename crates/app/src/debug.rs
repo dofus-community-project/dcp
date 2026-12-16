@@ -10,6 +10,13 @@
 //!   window says then without touching the service installed on the machine.
 //! - `DCP_WELCOME` (with `DCP_DEBUG`): the first-launch setup is gone through again,
 //!   whatever the settings say.
+//! - `DCP_RECORD`, in a trial copy built with the `record` feature only (never in a release):
+//!   it records a visit to the marketplace, to play it again on the bench (see the tests of
+//!   `market` and `list`, and `essais/Enregistrer une visite HDV.cmd`). The value names the folder that stands for
+//!   the data folder: the copy keeps nothing in the player's own, shares nothing (as with
+//!   `DCP_REPLAY`), never touches the programs Windows starts with the session and never
+//!   updates itself. It keeps the journal (`events.log`), every message (`trace.jsonl`) and, in
+//!   `pictures`, the parts of the screen it reads to place the marks.
 //!
 //! The names these variables had in earlier releases (`PLAYER_TOOL_…`) are still accepted.
 
@@ -33,7 +40,67 @@ fn text(name: &str) -> Option<String> {
 
 /// Whether the journal is kept.
 pub fn on() -> bool {
-    crate::settings::variable("DEBUG").is_some()
+    crate::settings::variable("DEBUG").is_some() || recording()
+}
+
+/// Whether this copy is a trial recording a visit (`DCP_RECORD`).
+pub fn recording() -> bool {
+    cfg!(feature = "record") && crate::settings::variable("RECORD").is_some()
+}
+
+/// Keeps, while recording, a part of the screen that was read: `kind` says which, `left` and
+/// `top` where it is in the game's client area, `pixels` the picture as Windows gives it (blue
+/// first, four bytes a pixel). The same picture twice in a row is kept once. Written to
+/// `pictures` in the data folder by a thread of its own, so that the timing of what is
+/// recorded stays that of the game; pictures are let go rather than delay anything.
+pub fn picture(kind: &'static str, left: i32, top: i32, width: u32, height: u32, pixels: &[u8]) {
+    #[cfg(feature = "record")]
+    {
+        use std::sync::mpsc::{sync_channel, SyncSender};
+        use std::sync::{Mutex, OnceLock};
+        type Picture = (u128, &'static str, i32, i32, u32, u32, Vec<u8>);
+        static WRITER: OnceLock<Option<SyncSender<Picture>>> = OnceLock::new();
+        static LAST: OnceLock<Mutex<std::collections::HashMap<&'static str, u64>>> = OnceLock::new();
+        if !recording() || pixels.len() != (width * height * 4) as usize {
+            return;
+        }
+        let print = {
+            use std::hash::{Hash, Hasher};
+            let mut hasher = std::collections::hash_map::DefaultHasher::new();
+            (left, top, width, height, pixels).hash(&mut hasher);
+            hasher.finish()
+        };
+        if LAST.get_or_init(Default::default).lock().expect("pictures").insert(kind, print) == Some(print) {
+            return;
+        }
+        let writer = WRITER.get_or_init(|| {
+            let folder = crate::settings::folder()?.join("pictures");
+            std::fs::create_dir_all(&folder).ok()?;
+            let (send, receive) = sync_channel::<Picture>(64);
+            std::thread::spawn(move || {
+                for (at, kind, left, top, width, height, pixels) in receive {
+                    let file = folder.join(format!("{at}-{kind}-{left}-{top}.png"));
+                    let Ok(out) = std::fs::File::create(file) else {
+                        continue;
+                    };
+                    let mut encoder = png::Encoder::new(std::io::BufWriter::new(out), width, height);
+                    encoder.set_color(png::ColorType::Rgb);
+                    encoder.set_compression(png::Compression::Fast);
+                    let rgb: Vec<u8> = pixels.chunks_exact(4).flat_map(|pixel| [pixel[2], pixel[1], pixel[0]]).collect();
+                    if let Ok(mut writer) = encoder.write_header() {
+                        let _ = writer.write_image_data(&rgb);
+                    }
+                }
+            });
+            Some(send)
+        });
+        if let Some(writer) = writer {
+            let at = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
+            let _ = writer.try_send((at, kind, left, top, width, height, pixels.to_vec()));
+        }
+    }
+    #[cfg(not(feature = "record"))]
+    let _ = (kind, left, top, width, height, pixels);
 }
 
 /// While debugging, the reason to take the capture service as unreachable, if asked for.
@@ -52,7 +119,8 @@ pub fn note<T: Serialize>(name: &str, payload: &T) {
     };
     let text = serde_json::to_string(payload).unwrap_or_default();
     if let Ok(mut out) = std::fs::OpenOptions::new().create(true).append(true).open(file) {
-        let shown: String = text.chars().take(700).collect();
+        // Whole while recording: the bench plays the journal again.
+        let shown: String = text.chars().take(if recording() { usize::MAX } else { 700 }).collect();
         let now = SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis());
         let _ = writeln!(out, "{now} {name} {} {shown}", text.len());
     }
@@ -148,7 +216,7 @@ impl Load {
         if self.since.elapsed() < std::time::Duration::from_secs(5) {
             return;
         }
-        if crate::settings::variable("DEBUG").is_some() && self.frames > 0 {
+        if on() && self.frames > 0 {
             let ms = |d: std::time::Duration| d.as_millis() as u64;
             tell(app, "load", &serde_json::json!({ "frames": self.frames, "looks": self.looks, "refresh_ms": ms(self.refresh), "check_ms": ms(self.check), "look_ms": ms(self.look), "list_ms": ms(self.list), "strip_ms": ms(self.strip), "strips": self.strips }));
         }

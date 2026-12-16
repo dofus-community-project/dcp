@@ -61,6 +61,8 @@ Au premier lancement, le logiciel commence par une configuration en trois étape
 
 Le logiciel regarde aussi l'écran, dans la zone du jeu seulement, pour savoir où poser son affichage : il y reconnaît les fenêtres de l'HDV et de l'atelier. Rien de l'écran n'est gardé ni envoyé.
 
+Pour dire si ton jeu est ouvert, le logiciel demande à Windows, chaque seconde, ce que montre aussi le Gestionnaire des tâches : le nom des programmes lancés (un `Dofus.exe` par jeu ouvert) et les connexions de ton PC, avec le programme qui tient chacune. Un jeu qui tient une connexion vers le port du jeu est sur un serveur ; un jeu fermé, tué ou planté n'en tient plus, et à l'écran de connexion non plus. C'est aussi ce qui sépare plusieurs jeux ouverts en même temps. Seuls les noms des programmes sont regardés, rien n'est lu dedans, et rien de tout ça n'est gardé ni envoyé (`crates/app/src/presence.rs`, `crates/app/src/owners.rs`).
+
 ## Ce qui part de ton PC
 
 Vers https://dofus-community-project.com, et nulle part ailleurs. Sans compte connecté, rien de ton jeu ne part.
@@ -123,7 +125,7 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | `background.json` | la collecte de fond pas encore envoyée | 72 heures, 5 000 personnages par heure et par serveur |
 | `hosts.json` | l'adresse des serveurs de jeu absents des définitions | une ligne par serveur de jeu |
 | `settings.json`, `settings.unread.json` | tes réglages, et au plus une copie de réglages illisibles | deux fichiers |
-| `items.json`, `items.<langue>.json`, `icons.json`, `icons-learnt.json`, `tally.json`, `source.salt` | la liste des objets, leurs noms dans la langue du logiciel (si ce n'est pas le français), les empreintes d'icônes, ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus |
+| `items.json`, `items.<langue>.json`, `icons.json`, `icons-learnt.json`, `writing-learnt.json`, `tally.json`, `source.salt` | la liste des objets, leurs noms dans la langue du logiciel (si ce n'est pas le français), les empreintes d'icônes, la largeur en pixels du nom et du niveau des lignes de l'HDV déjà reconnues (pour départager deux objets à la même icône), ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus ; `writing-learnt.json` : 2 000 objets au plus |
 
 `events.log` et `trace.jsonl` n'existent que si tu les demandes (variables d'essai, fichier `trace.on`) : eux n'ont pas de limite.
 

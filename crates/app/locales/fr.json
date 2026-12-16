@@ -24,6 +24,7 @@
     "outdated": "DCP : écoute à mettre à jour",
     "unallowed": "DCP : écoute pas encore autorisée",
     "playing": "DCP : à l'écoute de ton jeu",
+    "idle": "DCP : Dofus ouvert, en attente de ta connexion",
     "waiting": "DCP : en attente du jeu"
   },
   "account": {
@@ -135,12 +136,14 @@
         "outdated": "Écoute à mettre à jour",
         "unallowed": "Écoute pas encore autorisée",
         "playing": "À l'écoute de ton jeu",
+        "idle": "Dofus est ouvert",
         "waiting": "En attente du jeu"
       },
       "detail": {
         "outdated": "Windows te redemande ton accord.",
         "unallowed": "Sans elle, le logiciel n'entend rien de ton jeu.",
         "unknown_server": "Serveur pas reconnu : rien ne part.",
+        "idle": "Connecte-toi : le logiciel sera à l'écoute dès que tu entres en jeu.",
         "waiting": "Lance Dofus, le logiciel le verra."
       }
     },
@@ -406,6 +409,7 @@
     "does": {
       "passive": "Passive : rien n'est envoyé au jeu, rien n'y est modifié.",
       "never": "Jamais retenu : discussion, échanges, identifiants. En dehors de tes combats et de tes donjons : ni tes déplacements, ni le nom des autres joueurs.",
+      "presence": "Pour savoir si Dofus est ouvert, DCP regarde chaque seconde le nom des programmes lancés et la connexion du jeu à son serveur, comme le Gestionnaire des tâches. Rien n'en est gardé ni envoyé.",
       "first": "Tant que cette configuration n'est pas terminée ou passée, rien de ton jeu n'est retenu et rien n'en part."
     },
     "sent": {

@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.4.0"
+version = "0.5.0"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/dofus-community-project/dcp"
@@ -10,6 +10,11 @@ description = "The application: in-game overlays fed by the capture service"
 [[bin]]
 name = "DCP"
 path = "src/main.rs"
+
+[features]
+# A trial copy that records a visit to the marketplace (`DCP_RECORD`, see `debug`). Off in
+# every release: the installer never holds it.
+record = ["dep:png"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -35,9 +40,16 @@ windows = { version = "0.58", features = [
     "Win32_Graphics_Gdi",
     "Win32_NetworkManagement_IpHelper",
     "Win32_Networking_WinSock",
+    "Win32_System_Diagnostics_ToolHelp",
     "Win32_System_Threading",
     "Win32_UI_Shell",
     "Win32_UI_WindowsAndMessaging",
 ] }
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
+# Pictures kept by a trial recording (see `debug`): only in a trial copy, never in a release.
+png = { version = "0.17", optional = true }
+
+[dev-dependencies]
+# The bench reads the pictures of a recorded visit.
+png = "0.17"

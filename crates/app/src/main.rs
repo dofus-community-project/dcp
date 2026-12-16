@@ -16,6 +16,7 @@ mod desktop;
 mod fights;
 mod game;
 mod history;
+mod i18n;
 mod journal;
 mod marks;
 mod owners;
@@ -106,12 +107,31 @@ struct Reading {
 /// What the icon in the notification area says when hovered.
 fn tooltip(reading: &Reading) -> &'static str {
     match (reading.connected, reading.outdated, reading.playing) {
-        _ if reading.welcoming => "DCP : configuration à terminer, rien n'est écouté",
+        _ if reading.welcoming => i18n::text("tray.welcoming"),
         _ if !reading.known => "DCP",
-        (false, true, _) => "DCP : écoute à mettre à jour",
-        (false, false, _) => "DCP : écoute pas encore autorisée",
-        (true, _, true) => "DCP : à l'écoute de ton jeu",
-        (true, _, false) => "DCP : en attente du jeu",
+        (false, true, _) => i18n::text("tray.outdated"),
+        (false, false, _) => i18n::text("tray.unallowed"),
+        (true, _, true) => i18n::text("tray.playing"),
+        (true, _, false) => i18n::text("tray.waiting"),
+    }
+}
+
+/// The menu of the icon in the notification area, kept to be reworded.
+struct TrayMenu {
+    open: MenuItem<tauri::Wry>,
+    quit: MenuItem<tauri::Wry>,
+}
+
+/// The language has just changed: what the application says outside its windows says it again,
+/// in the new one (the windows start again by themselves).
+pub(crate) fn reword(app: &AppHandle) {
+    if let Some(menu) = app.try_state::<TrayMenu>() {
+        let _ = menu.open.set_text(i18n::text("tray.open"));
+        let _ = menu.quit.set_text(i18n::text("tray.quit"));
+    }
+    let latest = app.state::<Latest>().0.lock().expect("latest reading").clone();
+    if let Some(tray) = app.tray_by_id(TRAY) {
+        let _ = tray.set_tooltip(Some(tooltip(&Reading { welcoming: app.state::<settings::Shared>().get().welcoming, ..latest })));
     }
 }
 
@@ -249,6 +269,7 @@ fn main() {
     let in_background = std::env::args().any(|argument| argument == window::BACKGROUND);
     debug::check_desktop();
     let chosen = settings::Shared::load(settings::folder().map(|folder| folder.join("settings.json")));
+    i18n::choose(&chosen.get().language);
     let (for_overlays, for_reading) = (chosen.clone(), chosen.clone());
     let marks = marks::Marks::default();
     marks.remember(settings::folder().map(|folder| folder.join("icons-learnt.json")));
@@ -281,7 +302,7 @@ fn main() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(sent_for_window)
         .manage(fought_for_window)
-        .invoke_handler(tauri::generate_handler![reading, window::switches, window::switch, window::introduced, window::welcomed, window::capture_service, window::open_journal, window::journal_files, window::source, journal::journal, journal::today, account::account, account::sign_in, account::cancel_sign_in, account::sign_out, account::reopen_page, update::update, update::install_update])
+        .invoke_handler(tauri::generate_handler![reading, window::switches, window::switch, window::introduced, window::welcomed, window::capture_service, window::open_journal, window::journal_files, window::source, journal::journal, journal::today, i18n::texts, i18n::set_language, account::account, account::sign_in, account::cancel_sign_in, account::sign_out, account::reopen_page, update::update, update::install_update])
         // Closing the window does not stop anything: the application stays in the notification area.
         .manage(Attention::default())
         .on_window_event(|window, event| {
@@ -310,8 +331,8 @@ fn main() {
                     publish(&handle, &latest);
                 }
             });
-            let open = MenuItem::with_id(app, "open", "Ouvrir la fenêtre", true, None::<&str>)?;
-            let quit = MenuItem::with_id(app, "quit", "Quitter", true, None::<&str>)?;
+            let open = MenuItem::with_id(app, "open", i18n::text("tray.open"), true, None::<&str>)?;
+            let quit = MenuItem::with_id(app, "quit", i18n::text("tray.quit"), true, None::<&str>)?;
             let show = |app: &AppHandle| {
                 if let Some(main) = app.get_webview_window("main") {
                     let _ = main.show();
@@ -334,6 +355,7 @@ fn main() {
                     }
                 })
                 .build(app)?;
+            app.manage(TrayMenu { open, quit });
             if !in_background {
                 show(app.handle());
             }
@@ -547,8 +569,8 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
         };
         if hover_checked.elapsed() >= HOVER {
             hover_checked = Instant::now();
-            // A bar sits right above its window, one or two rows high.
-            let over = |(x, y): &(i32, i32)| placed.iter().any(|bar| (bar.x..bar.x + bar.width as i32).contains(x) && (bar.y - (110.0 * bar.scale) as i32..bar.y).contains(y));
+            // A bar sits right above its window, one to three rows high (see `fit` in the overlay).
+            let over = |(x, y): &(i32, i32)| placed.iter().any(|bar| (bar.x..bar.x + bar.width as i32).contains(x) && (bar.y - (165.0 * bar.scale) as i32..bar.y).contains(y));
             let now = game::mouse_in(area).filter(over);
             if now != hover {
                 hover = now;

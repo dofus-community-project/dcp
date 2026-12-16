@@ -9,7 +9,9 @@
 //! to the player.
 //!
 //! Only one address is ever opened: the service's own, at its linking page, with a code made
-//! of letters, digits and hyphens. Whatever else the network may answer is refused.
+//! of letters, digits and hyphens. Whatever else the network may answer is refused. The page is
+//! opened in the language the application speaks: the site has one linking page per language,
+//! named in each catalogue (`language.site`), and only those are opened.
 
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -22,8 +24,10 @@ use crate::settings::Shared;
 
 /// How often the service is asked whether the player has confirmed.
 const ASK_EVERY: Duration = Duration::from_secs(3);
-/// What this machine is called among the places the account is signed in.
-const LABEL: &str = "Logiciel DCP (Windows)";
+/// What this machine is called among the places the account is signed in, in the player's language.
+fn label() -> &'static str {
+    crate::i18n::text("account.label")
+}
 
 /// What the window shows of the account.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -38,12 +42,18 @@ pub struct Account {
     pub error: Option<String>,
 }
 
-/// Said in the account block when the service no longer accepts the access this machine held.
-const EXPIRED: &str = "Ta connexion n'est plus valable. Reconnecte-toi pour continuer à partager.";
-const UNREACHED: &str = "Le site DCP ne répond pas. Vérifie ta connexion et réessaie.";
-const UNEXPECTED: &str = "Réponse inattendue du site DCP. Réessaie dans un moment.";
-const TOO_LATE: &str = "Le code a expiré. Recommence.";
-const CANCELLED: &str = "Connexion annulée.";
+/// What went wrong, by the key of its words in the catalogues (see `i18n`). The first is said in
+/// the account block when the service no longer accepts the access this machine held.
+const EXPIRED: &str = "account.expired";
+const UNREACHED: &str = "account.unreached";
+const UNEXPECTED: &str = "account.unexpected";
+const TOO_LATE: &str = "account.too_late";
+const CANCELLED: &str = "account.cancelled";
+
+/// The words of what went wrong, in the player's language.
+fn said(problem: &str) -> Option<String> {
+    Some(crate::i18n::text(problem).to_owned())
+}
 
 /// Whether the service refused the access itself. A network failure, or a service that is
 /// unwell, says nothing about the account and never signs the player out.
@@ -65,7 +75,7 @@ fn agent() -> ureq::Agent {
 
 pub fn signed_in(settings: &Shared) -> Account {
     let chosen = settings.get();
-    Account { email: Some(chosen.email).filter(|email| !email.is_empty()), error: chosen.expired.then(|| EXPIRED.to_owned()), ..Account::default() }
+    Account { email: Some(chosen.email).filter(|email| !email.is_empty()), error: if chosen.expired { said(EXPIRED) } else { None }, ..Account::default() }
 }
 
 #[tauri::command]
@@ -85,17 +95,27 @@ struct Link {
     expires: u64,
 }
 
-/// Whether `page` is the linking page of the service at `base` and nothing else: its
-/// address, then a code of letters, digits and hyphens. Nothing the network answers is
-/// opened unless it passes this.
+/// Whether `page` is a linking page of the service at `base` and nothing else: its address,
+/// the linking page the service names (`/lier`) or the one of a language the application speaks
+/// (`/en/link`…, from the catalogues, never from the network), then a code of letters, digits
+/// and hyphens. Nothing the network answers is opened unless it passes this.
 fn allowed(base: &str, page: &str) -> bool {
-    let code = page.strip_prefix(base).and_then(|rest| rest.strip_prefix("/lier?code="));
+    let Some(rest) = page.strip_prefix(base) else {
+        return false;
+    };
+    let pages = std::iter::once("lier").chain(crate::i18n::languages().filter_map(|code| crate::i18n::catalogue(code)?.get("language.site")?.as_str()));
+    let code = pages.filter_map(|path| rest.strip_prefix('/')?.strip_prefix(path)?.strip_prefix("?code=")).next();
     code.is_some_and(|code| (4..=32).contains(&code.len()) && code.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-'))
+}
+
+/// The linking page of a code, in the language the application speaks now.
+fn page_for(base: &str, code: &str) -> String {
+    format!("{base}/{}?code={code}", crate::i18n::text("language.site"))
 }
 
 /// Asks the service for a link. The words of the error are for the player.
 fn begin(base: &str) -> Result<Link, &'static str> {
-    let asked = agent().post(&format!("{base}/v1/account/link")).set("Content-Type", "application/json").send_string(&serde_json::json!({ "label": LABEL }).to_string());
+    let asked = agent().post(&format!("{base}/v1/account/link")).set("Content-Type", "application/json").send_string(&serde_json::json!({ "label": label() }).to_string());
     let answer: serde_json::Value = match asked {
         Ok(reply) => reply.into_string().ok().and_then(|text| serde_json::from_str(&text).ok()).ok_or(UNEXPECTED)?,
         Err(ureq::Error::Transport(_)) => return Err(UNREACHED),
@@ -107,7 +127,8 @@ fn begin(base: &str) -> Result<Link, &'static str> {
     if !allowed(base, &link.page) || !link.page.ends_with(&format!("={}", link.code)) || link.claim.is_empty() {
         return Err(UNEXPECTED);
     }
-    Ok(link)
+    // Opened in the player's language: the same page, under the address the site gives it there.
+    Ok(Link { page: page_for(base, &link.code), ..link })
 }
 
 /// How a wait for the player's confirmation ended.
@@ -132,7 +153,7 @@ fn wait(base: &str, link: &Link, every: Duration, still: impl Fn() -> bool) -> O
         if began.elapsed() > Duration::from_secs(link.expires) {
             return Outcome::Expired;
         }
-        let asked = agent().post(&format!("{base}/v1/account/claim")).set("Content-Type", "application/json").send_string(&serde_json::json!({ "claim": link.claim, "label": LABEL }).to_string());
+        let asked = agent().post(&format!("{base}/v1/account/claim")).set("Content-Type", "application/json").send_string(&serde_json::json!({ "claim": link.claim, "label": label() }).to_string());
         match asked {
             Ok(reply) if reply.status() == 202 => {} // not confirmed yet
             Ok(reply) => {
@@ -163,7 +184,7 @@ pub fn sign_in(settings: State<Shared>, pending: State<Pending>, app: AppHandle)
     settings.acknowledge(); // signing in again: the refusal has been read
     let link = match begin(&base) {
         Ok(link) => link,
-        Err(said) => return Account { error: Some(said.to_owned()), ..signed_in(&settings) },
+        Err(problem) => return Account { error: said(problem), ..signed_in(&settings) },
     };
     let turn = pending.turn.fetch_add(1, Ordering::SeqCst) + 1;
     *pending.page.lock().expect("pending page") = Some(link.page.clone());
@@ -178,8 +199,8 @@ pub fn sign_in(settings: State<Shared>, pending: State<Pending>, app: AppHandle)
                 settings.sign_in(&token, &email);
                 signed_in(&settings)
             }
-            Outcome::Expired => Account { error: Some(TOO_LATE.to_owned()), ..signed_in(&settings) },
-            Outcome::Refused => Account { error: Some(UNEXPECTED.to_owned()), ..signed_in(&settings) },
+            Outcome::Expired => Account { error: said(TOO_LATE), ..signed_in(&settings) },
+            Outcome::Refused => Account { error: said(UNEXPECTED), ..signed_in(&settings) },
         };
         *pending.page.lock().expect("pending page") = None;
         let _ = app.emit("account", &told);
@@ -200,7 +221,7 @@ pub fn reopen_page(settings: State<Shared>, pending: State<Pending>) -> Option<S
 pub fn cancel_sign_in(settings: State<Shared>, pending: State<Pending>) -> Account {
     pending.turn.fetch_add(1, Ordering::SeqCst);
     *pending.page.lock().expect("pending page") = None;
-    Account { error: Some(CANCELLED.to_owned()), ..signed_in(&settings) }
+    Account { error: said(CANCELLED), ..signed_in(&settings) }
 }
 
 /// Signs this machine out: its access is closed on the service and forgotten here.
@@ -286,7 +307,8 @@ mod tests {
         settings.sign_in("held", "someone@example.org");
         assert_eq!((signed_in(&settings).email.as_deref(), signed_in(&settings).error), (Some("someone@example.org"), None));
         settings.expire("held");
-        assert_eq!(signed_in(&settings), Account { error: Some(EXPIRED.to_owned()), ..Account::default() });
+        assert_eq!(signed_in(&settings), Account { error: said(EXPIRED), ..Account::default() });
+        assert_eq!(said(EXPIRED).as_deref(), Some("Ta connexion n'est plus valable. Reconnecte-toi pour continuer à partager."));
         settings.acknowledge();
         assert_eq!(signed_in(&settings), Account::default());
     }
@@ -295,7 +317,20 @@ mod tests {
     fn only_the_linking_page_of_the_service_is_ever_opened() {
         let base = "https://dofus-community-project.com";
         assert!(allowed(base, "https://dofus-community-project.com/lier?code=ABCD-1234"));
+        // The linking page of each language the application speaks, and the one it opens now.
+        for code in crate::i18n::languages() {
+            let path = crate::i18n::catalogue(code).and_then(|own| own.get("language.site")?.as_str()).expect("a linking page");
+            assert!(allowed(base, &format!("{base}/{path}?code=ABCD-1234")), "{code}");
+        }
+        assert_eq!(page_for(base, "ABCD-1234"), "https://dofus-community-project.com/fr/lier?code=ABCD-1234");
+        assert!(allowed(base, &page_for(base, "ABCD-1234")));
         for page in [
+            "https://dofus-community-project.com/fr/lier?code=ABCD-1234&next=https://elsewhere.example",
+            "https://dofus-community-project.com/en/link?code=AB CD",
+            "https://dofus-community-project.com/en/lier/../link?code=ABCD-1234",
+            "https://dofus-community-project.com/xx/link?code=ABCD-1234",
+            "https://dofus-community-project.com//en/link?code=ABCD-1234",
+            "https://elsewhere.example/en/link?code=ABCD-1234",
             "https://elsewhere.example/lier?code=ABCD-1234",
             "https://dofus-community-project.com.elsewhere.example/lier?code=ABCD-1234",
             "https://dofus-community-project.com/lier?code=ABCD-1234&next=https://elsewhere.example",
@@ -316,7 +351,8 @@ mod tests {
         let (base, asked) = service(|path, _, base| if path == "/v1/account/link" { (200, link_at(base)) } else { (404, "{}".to_owned()) });
         let link = begin(&base).expect("a link");
         assert_eq!((link.code.as_str(), link.claim.as_str(), link.expires), ("ABCD-1234", "kept-here", 900));
-        assert_eq!(link.page, format!("{base}/lier?code=ABCD-1234"));
+        // Opened in the language the application speaks: French in the tests.
+        assert_eq!(link.page, format!("{base}/fr/lier?code=ABCD-1234"));
         assert_eq!(asked.load(Ordering::SeqCst), 1);
     }
 

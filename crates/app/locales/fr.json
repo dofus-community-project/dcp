@@ -1,0 +1,529 @@
+{
+  "language": {
+    "name": "Français",
+    "intl": "fr-FR",
+    "site": "fr/lier"
+  },
+  "number": {
+    "group": " ",
+    "grouping_from": 1000,
+    "million": "{n} M",
+    "billion": "{n} Md"
+  },
+  "common": {
+    "beta": "bêta",
+    "own": "pour toi",
+    "later": "Plus tard",
+    "continue": "Continuer",
+    "back": "Retour"
+  },
+  "tray": {
+    "open": "Ouvrir la fenêtre",
+    "quit": "Quitter",
+    "welcoming": "DCP : configuration à terminer, rien n'est écouté",
+    "outdated": "DCP : écoute à mettre à jour",
+    "unallowed": "DCP : écoute pas encore autorisée",
+    "playing": "DCP : à l'écoute de ton jeu",
+    "waiting": "DCP : en attente du jeu"
+  },
+  "account": {
+    "label": "Logiciel DCP (Windows)",
+    "expired": "Ta connexion n'est plus valable. Reconnecte-toi pour continuer à partager.",
+    "unreached": "Le site DCP ne répond pas. Vérifie ta connexion et réessaie.",
+    "unexpected": "Réponse inattendue du site DCP. Réessaie dans un moment.",
+    "too_late": "Le code a expiré. Recommence.",
+    "cancelled": "Connexion annulée."
+  },
+  "service": {
+    "description": "Écoute passive des prix de Dofus pour Dofus Community Project. Lecture seule : rien n'est envoyé ni modifié."
+  },
+  "server": {
+    "unknown": "Serveur pas reconnu",
+    "numbered": "Serveur {n}"
+  },
+  "journal": {
+    "kind": {
+      "lots": "annonces",
+      "cours": "cours des ventes",
+      "liste": "liste",
+      "prix": "prix moyens",
+      "atelier": "posé à l'atelier",
+      "clic": "résultat de rune",
+      "fond": "collecte de fond : leur niveau et leur classe",
+      "heure": "collecte de fond : ton temps de jeu",
+      "perso-achat": "pour tes outils : un achat à l'HDV",
+      "perso-vente": "pour tes outils : une vente encaissée",
+      "perso-ventes-absence": "pour tes outils : le montant de chacune",
+      "perso-annonces": "pour tes outils : objet, prix et jet de chacune",
+      "perso-annonce-posee": "pour tes outils : une mise en vente",
+      "perso-annonce-changee": "pour tes outils : un prix changé",
+      "perso-annonce-retiree": "pour tes outils : une annonce partie",
+      "perso-inventaire": "pour tes outils : ce que tu portes",
+      "perso-banque": "pour tes outils : ce qu'elle contient",
+      "perso-stock": "pour tes outils : inventaire ou banque",
+      "perso-fiche": "pour tes outils : ton total",
+      "perso-atelier": "pour tes outils : posé à l'atelier",
+      "perso-rune": "pour tes outils : la rune et son résultat",
+      "perso-combat": "sur ton compte : toi seul le vois",
+      "perso-donjon": "sur ton compte, en un seul morceau : toi seul le vois",
+      "perso-attente": "sur ton compte : le jeu vient d'être mis à jour, il s'affichera dès que le site connaîtra la nouvelle version",
+      "question-valeur": "pour l'affichage en jeu : ce qu'il vaut",
+      "question-lignes": "pour l'affichage en jeu : ses lignes",
+      "question-liste": "pour l'affichage en jeu : les prix à voir",
+      "question-cours": "pour l'affichage en jeu : son cours",
+      "question-exemplaires": "pour l'affichage en jeu : le jet des tiens",
+      "question-annonces": "pour l'affichage en jeu : objet, prix et jet",
+      "other": "envoi"
+    },
+    "about": {
+      "all_items": "Tous les objets",
+      "met": {
+        "one": "{n} personnage croisé",
+        "other": "{n} personnages croisés"
+      },
+      "played": "{n} h de jeu",
+      "category": "Catégorie n° {n}",
+      "inventory": "Ton inventaire ({n} objets)",
+      "bank": "Ta banque ({n} objets)",
+      "stock": "Un stock ({n} objets)",
+      "kamas": "Tes kamas",
+      "fight": "Un combat",
+      "dungeon": {
+        "one": "Un donjon ({n} combat)",
+        "other": "Un donjon ({n} combats)"
+      },
+      "sold_away": "Ventes en ton absence ({n})",
+      "listing": "Ton annonce",
+      "listings": "Tes {n} annonces",
+      "item": "Objet n° {n}",
+      "bench": "Objet à l'atelier"
+    }
+  },
+  "window": {
+    "header": {
+      "minimize": "Réduire",
+      "minimize_label": "Réduire la fenêtre",
+      "close_label": "Fermer la fenêtre",
+      "close": "Fermer la fenêtre. Le logiciel reste près de l'horloge et n'écoute rien tant que Dofus est fermé.",
+      "close_welcoming": "Fermer la fenêtre. La configuration reste à terminer : d'ici là, DCP n'écoute rien et ne se lance pas avec Windows."
+    },
+    "tabs": {
+      "label": "Les endroits du logiciel",
+      "home": "Accueil",
+      "share": "Allumé",
+      "sent": "Journal",
+      "soft": "Logiciel"
+    },
+    "screen": "Ce qui est allumé",
+    "home": {
+      "starting": "Démarrage…",
+      "account": "Compte",
+      "today": "Aujourd'hui",
+      "points_earned": "points gagnés en partageant",
+      "points_title": "{n} points",
+      "access": {
+        "one": "accès temps réel sur le site",
+        "other": "accès temps réel sur le site"
+      },
+      "access_rule": "10 points = 1 accès. En jeu, les prix au-dessus de ton HDV sont toujours en temps réel.",
+      "off": {
+        "one": "{n} ligne éteinte",
+        "other": "{n} lignes éteintes"
+      },
+      "servers": "{n} serveurs",
+      "state": {
+        "outdated": "Écoute à mettre à jour",
+        "unallowed": "Écoute pas encore autorisée",
+        "playing": "À l'écoute de ton jeu",
+        "waiting": "En attente du jeu"
+      },
+      "detail": {
+        "outdated": "Windows te redemande ton accord.",
+        "unallowed": "Sans elle, le logiciel n'entend rien de ton jeu.",
+        "unknown_server": "Serveur pas reconnu : rien ne part.",
+        "waiting": "Lance Dofus, le logiciel le verra."
+      }
+    },
+    "today": {
+      "see": "Voir ces lignes dans le journal",
+      "nothing": "Rien n'est encore parti aujourd'hui.",
+      "no_account": "Sans compte connecté, rien ne part.",
+      "no_listening": "Sans l'écoute, le logiciel n'entend rien de ton jeu.",
+      "open_one": "Ouvre un objet à l'HDV, ça part tout seul.",
+      "prices": {
+        "one": "{n} relevé de prix",
+        "other": "{n} relevés de prix"
+      },
+      "notes": {
+        "one": "{n} note pour tes outils",
+        "other": "{n} notes pour tes outils"
+      },
+      "met": {
+        "one": "{n} rencontre de personnage",
+        "other": "{n} rencontres de personnages"
+      },
+      "fights": {
+        "one": "{n} combat",
+        "other": "{n} combats"
+      },
+      "dungeons": {
+        "one": "{n} donjon",
+        "other": "{n} donjons"
+      },
+      "runes": {
+        "one": "{n} résultat de rune",
+        "other": "{n} résultats de rune"
+      }
+    },
+    "update": {
+      "new": "Nouvelle version {version}",
+      "go": "Mettre à jour",
+      "note": "Le logiciel se ferme puis se relance, à jour. Ton jeu n'est pas touché.",
+      "downloading": "Téléchargement…",
+      "retry": "Réessayer",
+      "failed": "La mise à jour n'a pas pu se télécharger. Réessaie dans un moment."
+    },
+    "opening": {
+      "checking": "Recherche de mise à jour…",
+      "ok": "À jour",
+      "installing": "Mise à jour vers la version {version}",
+      "restart": "Le logiciel se relance tout seul dans un instant."
+    },
+    "must": {
+      "title": "Mise à jour obligatoire",
+      "lead": "Le site n'accepte plus cette version : ce que tu partages n'est plus pris et ne rapporte plus de points. La mise à jour prend moins d'une minute.",
+      "go": "Mettre à jour maintenant"
+    },
+    "listening": {
+      "allow": "Autoriser l'écoute",
+      "update": "Mettre à jour l'écoute",
+      "asked": "Windows demande ton accord une fois.",
+      "see": "Voir ce qui est écouté"
+    },
+    "account": {
+      "out_lead": "<b>Connecte ton compte pour partager.</b> Sans compte, rien ne part de ton PC : tu ne gagnes pas de points, et les prix au-dessus de ton HDV ne s'affichent pas.",
+      "sign_in": "Se connecter",
+      "out_hint": "Ça ouvre le site DCP dans ton navigateur. Tu confirmes là-bas, et le logiciel se connecte.",
+      "waiting_lead": "Une page s'est ouverte dans ton navigateur. Vérifie qu'elle affiche ce code, puis confirme.",
+      "reopen": "Rouvrir la page",
+      "cancel": "Annuler",
+      "copy_lead": "Ton navigateur ne s'est pas ouvert. Ouvre cette adresse toi-même :",
+      "copy": "Copier",
+      "copied": "Copié",
+      "in_lead": "<b>Connecté : {who}.</b>",
+      "in_hint": "Tes points sont sur ton compte.",
+      "sign_out": "Se déconnecter",
+      "linked": "Compte connecté",
+      "confirming": "Compte : à confirmer dans ton navigateur",
+      "none": "Pas de compte connecté"
+    },
+    "share": {
+      "lead": "Ce que DCP t'affiche en jeu, ce que tu partages, ce qu'il garde pour toi seul. Rangé par famille, comme les outils du site. Le « ? » dit ce que fait chaque ligne."
+    },
+    "family": {
+      "hdv": {
+        "name": "HDV",
+        "says": "l'hôtel de vente"
+      },
+      "serveurs": {
+        "name": "Serveurs",
+        "says": "le jeu, serveur par serveur"
+      },
+      "combats": {
+        "name": "Combats",
+        "says": "à revoir, à battre"
+      },
+      "metiers": {
+        "name": "Métiers",
+        "says": "la forgemagie"
+      }
+    },
+    "kind": {
+      "game": {
+        "mark": "en jeu",
+        "label": "En jeu",
+        "said": [
+          "Une fenêtre de DCP posée <b>par-dessus le jeu</b>, discrète, à la façon de Discord.",
+          "Pour savoir où se placer, DCP reconnaît à l'écran les fenêtres de l'HDV et de l'atelier (reconnaissance de pixels). Pour savoir quel objet tu regardes, il s'appuie sur l'écoute passive déjà en place.",
+          "<b>Aucune modification du client</b> : aucun fichier du jeu n'est touché, rien n'est envoyé au jeu."
+        ]
+      },
+      "shared": {
+        "label": "Rapporte des points",
+        "said": [
+          "Ce que tu partages sert à tous les joueurs du site. Quand ça apporte du nouveau, tu gagnes des points : <b>10 points = 1 accès</b> temps réel sur le site."
+        ]
+      },
+      "own": {
+        "label": "Pour toi seul",
+        "said": [
+          "Ça va sur ton compte, et toi seul le vois. Rien n'en va dans les prix partagés, et ça ne rapporte pas de points."
+        ]
+      }
+    },
+    "more": {
+      "what": "Ce que ça fait",
+      "label": "{ask} : {title}"
+    },
+    "feature": {
+      "overlay_market": {
+        "title": "Les prix au-dessus de ton HDV",
+        "what": "Les prix des autres joueurs, sur l'objet que tu regardes.",
+        "why": [
+          "Tu ouvres un objet à l'HDV : une barre s'affiche au-dessus de la fenêtre. Le moins cher du moment, le prix des bons et des beaux jets, les ventes par jour.",
+          "La barre est dans une fenêtre à part, par-dessus le jeu. Le jeu n'est pas modifié.",
+          "Pour l'afficher, le logiciel pose ses questions au site avec l'accès de ton compte : ce que vaut l'objet ouvert, quels prix sont à relever dans la liste ouverte, ce que valent tes exemplaires, où en sont tes annonces. Le site répond et n'en garde rien."
+        ]
+      },
+      "share_market": {
+        "title": "Les prix que je vois à l'HDV",
+        "what": "Ils mettent le site à jour pour les autres joueurs.",
+        "why": [
+          "Quand tu ouvres un objet, une catégorie ou un cours des ventes, le logiciel partage ce que ton jeu vient de recevoir : des prix, des jets, des ventes, et pour un familier ou une monture son niveau et son expérience. Quand ça apporte du nouveau, tu gagnes des points.",
+          "Avec les prix ne partent jamais : ta discussion, le nom de ton personnage, tes identifiants.",
+          "Éteint : tu ne partages plus rien de l'HDV et tu ne gagnes plus de points avec."
+        ]
+      },
+      "tools": {
+        "title": "Mon commerce",
+        "what": "Quatre outils pour suivre tes achats et tes ventes sur le site. Ce qu'ils notent part sur ton compte, pour toi seul."
+      },
+      "share_background": {
+        "title": "La collecte de fond",
+        "what": "Les personnages que ton jeu croise, pour compter les joueurs. 5 points par heure de jeu.",
+        "why": [
+          "Pendant que tu joues, ton jeu reçoit les personnages présents sur ta carte. Le logiciel en retient le niveau et la classe : c'est ce qui permet au site de dire combien de joueurs a un serveur, de quelles classes, de quels niveaux.",
+          "Ce qui part, toutes les 10 minutes : ton serveur, tes minutes de jeu, et pour chaque personnage croisé son niveau, sa classe et un code qui évite de le compter deux fois. Jamais son nom, sa guilde, ni ce qu'il dit.",
+          "En échange : 5 points par heure de jeu, sans limite par jour. Les minutes s'additionnent d'une séance à l'autre.",
+          "Éteint : rien n'est noté, rien ne part, et tu ne gagnes plus ces points."
+        ]
+      },
+      "share_fights": {
+        "title": "Mes combats",
+        "what": "Chaque combat terminé arrive sur ton compte, où tu le revois. Privé tant que tu ne le partages pas.",
+        "why": [
+          "Pendant un combat, le logiciel garde ce que ton jeu en reçoit : sa carte, les combattants (nom, classe, niveau, apparence), les déplacements, les sorts, les dégâts, le résultat. Le combat fini, il part sur ton compte. Tu le revois sur le site, dans « Mes combats ».",
+          "Les messages du combat partent entiers, tels que ton jeu les a reçus : ils portent aussi le numéro que le jeu donne à chaque combattant et ses caractéristiques de combat. Le serveur de jeu sur lequel tu joues part avec le combat.",
+          "Il arrive en privé : toi seul le vois. Le site garde tes 10 derniers. Garder, nommer, partager, ça se fait sur le site.",
+          "Le nom des autres joueurs de tes combats part avec le combat. Si tu le partages, tu choisis sur le site si ces noms s'affichent.",
+          "Un donjon arrive en un seul morceau, avec son temps. Pour ça, en donjon seulement, le logiciel garde aussi les salles traversées, la carte d'où tu entres, celle où tu ressors, et l'heure du serveur de jeu à chacune. Hors donjon, tes déplacements ne sont pas gardés.",
+          "Ne partent jamais : ta discussion, et ce qui se passe en dehors de tes combats.",
+          "Juste après une mise à jour du jeu, ses messages changent de nom et le site ne les connaît pas encore. Le logiciel reconnaît alors un combat à la forme de son premier et de son dernier message, et garde sur ton PC tout ce que ton jeu reçoit entre les deux. N'en part que ce que ton jeu reçoit uniquement en combat, plus les déplacements et le placement des combattants : ni ta discussion, ni ce qui arrive aussi hors combat, ni ce que tu gagnes à la fin. Le site apprend les nouveaux noms avec ces premiers combats, et ton combat s'affiche dans « Mes combats » dès qu'il sait le lire. Juste après le lancement du logiciel, ce tri attend qu'il ait entendu 300 messages hors combat, en général quelques minutes de jeu : le combat patiente entier sur ton PC, et ne part qu'une fois trié.",
+          "Deux limites : si tu fermes le logiciel au milieu d'un donjon, les combats déjà faits de ce donjon sont perdus ; et ce qui ne peut pas partir tout de suite attend sur ton PC (20 au plus) jusqu'à ce que le logiciel joigne le site.",
+          "Éteint : rien de tes combats n'est gardé ni envoyé, et ce qui attendait de partir est oublié."
+        ]
+      },
+      "overlay_forge": {
+        "title": "Le % de chaque rune",
+        "what": "En forgemagie, la chance de passer de chaque rune, avant de cliquer.",
+        "why": [
+          "Sous chaque rune, sa chance de passer, recalculée après chaque rune. Vert ça passe bien, orange c'est moyen, rouge c'est risqué.",
+          "C'est une bêta : sur les petits objets, les % sont encore approximatifs."
+        ]
+      },
+      "share_forge": {
+        "title": "Mes résultats de forgemagie",
+        "what": "Pour que les % soient justes pour tout le monde.",
+        "why": [
+          "Pour chaque rune jouée : l'objet, la rune, si elle est passée, ce que l'objet a perdu. Rattachés à ton compte pour tes points, jamais affichés avec ton adresse.",
+          "Ton historique reste aussi sur ton PC, sans partir : tes 20 000 dernières runes."
+        ]
+      },
+      "autostart": {
+        "title": "Lancer avec Windows",
+        "what": "Il attend près de l'horloge. Tant que Dofus est fermé, il ne retient rien."
+      },
+      "auto_update": {
+        "title": "Mises à jour automatiques",
+        "what": "Installées au lancement, jamais au milieu d'une session.",
+        "why": [
+          "À chaque lancement, le logiciel regarde s'il existe une nouvelle version. S'il y en a une, il la télécharge, se ferme et se relance à jour, avant de faire quoi que ce soit. Ça prend moins d'une minute.",
+          "Ensuite il regarde toutes les heures. Si Dofus est fermé, il se met à jour de la même façon. Si tu joues, rien ne redémarre : un bandeau en haut de l'accueil te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.",
+          "Éteint : le bandeau te prévient, et c'est toi qui cliques. Une mise à jour obligatoire reste obligatoire."
+        ]
+      }
+    },
+    "tools": {
+      "lead": "Quatre outils pour toi seul, sur le site, dans « Mon commerce » (bêta). Chacun a besoin que DCP écoute un peu plus de ton jeu : le « ? » dit quoi.",
+      "route": "Ce que tes outils notent est gardé sur ton PC, 5 000 notes au plus (les plus anciennes effacées d'abord). Compte connecté, ça part sur ton compte peu après, puis s'efface de ton PC ; sans compte, ça attend sur ton PC. Sur le site, toi seul le vois, dans « Mon commerce », et tu peux l'y effacer. Chaque envoi est dans le journal, marqué « pour toi ».",
+      "same_passive": "Même écoute passive : rien n'est envoyé au jeu, rien n'y est modifié.",
+      "same_own": "Pour toi seul : rien n'en va dans les prix partagés, et ça ne rapporte pas de points.",
+      "same_off": "Éteint, plus rien n'est noté, et ce que l'outil gardait encore sur ton PC est effacé. Ce qui est déjà sur ton compte y reste, tant que tu ne l'effaces pas sur le site.",
+      "ask": "Ce que ça écoute en plus",
+      "needs_label": "Écouté en plus, pour cet outil",
+      "later_label": "Pas encore écouté",
+      "on": {
+        "one": "{n} activé",
+        "other": "{n} activés"
+      },
+      "none": "Aucun activé",
+      "follow_trade": {
+        "title": "Achat-revente",
+        "what": "Ce que tu achètes, ce que tu revends, ta marge sur chaque objet.",
+        "needs": [
+          "tes achats à l'HDV",
+          "tes mises en vente, et tes ventes encaissées pendant que tu joues",
+          "le montant de tes ventes faites en ton absence",
+          "ta banque quand tu l'ouvres, et ton inventaire, pour savoir ce qu'il te reste"
+        ],
+        "later": [
+          "quel objet s'est vendu en ton absence : le jeu ne donne que le montant",
+          "ton historique des ventes"
+        ]
+      },
+      "follow_forge": {
+        "title": "Suivi de forgemagie",
+        "what": "Ce que chaque objet t'a coûté en runes, et ce qu'il t'a rapporté.",
+        "needs": [
+          "chaque rune que tu passes et son résultat",
+          "tes achats à l'HDV, dont tes runes",
+          "tes ventes encaissées pendant que tu joues",
+          "le montant de tes ventes faites en ton absence"
+        ],
+        "later": [
+          "lequel de tes exemplaires a été vendu : le jeu ne dit que l'objet"
+        ]
+      },
+      "follow_profit": {
+        "title": "Bénéfices",
+        "what": "Tes kamas jour après jour, et d'où ils viennent.",
+        "needs": [
+          "ton total de kamas, à la connexion et quand tu ouvres l'HDV ou ta banque",
+          "tes achats à l'HDV",
+          "tes mises en vente, et tes ventes encaissées pendant que tu joues",
+          "le montant de tes ventes faites en ton absence"
+        ],
+        "later": []
+      },
+      "follow_log": {
+        "title": "Le fil",
+        "what": "Le journal de tes opérations, dépenses et recettes, sans que tu aies à le remplir.",
+        "needs": [],
+        "later": [],
+        "note": "Rien de plus. Il range ce que tes autres outils ont déjà noté."
+      }
+    },
+    "does": {
+      "passive": "Passive : rien n'est envoyé au jeu, rien n'y est modifié.",
+      "never": "Jamais retenu : discussion, échanges, identifiants. En dehors de tes combats et de tes donjons : ni tes déplacements, ni le nom des autres joueurs.",
+      "first": "Tant que cette configuration n'est pas terminée ou passée, rien de ton jeu n'est retenu et rien n'en part."
+    },
+    "sent": {
+      "title": "Ce qui est parti de ton PC",
+      "lead": "Ligne par ligne, au moment où ça part. Les 200 dernières ici ; le fichier garde 30 à 60 jours, puis oublie le plus ancien.",
+      "all": "Tout",
+      "own": "Pour toi",
+      "shared": "Partagé",
+      "question": "Questions",
+      "list_label": "Ce qui est parti, le plus récent en haut",
+      "question_tag": "question",
+      "file": "Ouvrir le fichier",
+      "file_earlier": "Le fichier d'avant",
+      "none": {
+        "all": "Rien n'est encore parti. Ouvre un objet à l'HDV pour voir la première ligne.",
+        "shared": "Rien de partagé dans les dernières lignes.",
+        "own": "Rien pour toi seul dans les dernières lignes.",
+        "question": "Aucune question au site dans les dernières lignes."
+      },
+      "none_family": "Rien de ce genre pour {family} dans les dernières lignes.",
+      "only_family": "{family} seulement. Retirer ce filtre"
+    },
+    "soft": {
+      "title": "Le logiciel",
+      "account": "Mon compte",
+      "account_none_what": "Ça se fait depuis l'accueil.",
+      "account_goto": "Aller à l'accueil",
+      "listening": "L'écoute",
+      "see_what": "La liste exacte, selon ce que tu as allumé.",
+      "remove": "Retirer l'écoute",
+      "remove_what": "Windows demande ton accord.",
+      "remove_go": "Retirer",
+      "startup": "Démarrage et mises à jour",
+      "about": "Projet de joueurs, sans lien avec Ankama.",
+      "source": "Le code source est accessible sur",
+      "journal_code": "Le journal de ce qui part est écrit par"
+    },
+    "language": {
+      "heading": "Langue",
+      "title": "Langue du logiciel",
+      "what": "Par défaut, celle de Windows. Les liens vers le site s'ouvrent aussi dans cette langue.",
+      "system": "Celle de Windows ({name})"
+    },
+    "reader": {
+      "title": "Ce qui est écouté",
+      "allow_title": "Autoriser l'écoute passive",
+      "lead": "DCP fait une écoute passive du réseau de ton PC. Il n'y retient que quelques messages précis de Dofus, ceux de cette liste. Le reste est ignoré.",
+      "outdated_lead": "La partie de DCP qui écoute a changé de version : Windows te redemande ton accord. Ce qui est écouté ne change pas.",
+      "later_welcoming": "Rien de cette liste n'est écouté avant la fin de la configuration.",
+      "later_unallowed": "Rien de cette liste n'est écouté tant que l'écoute n'est pas autorisée.",
+      "state_off": "éteint : ignoré",
+      "state_later": "pas encore",
+      "state_on": "écouté"
+    },
+    "welcome": {
+      "back": "Étape précédente",
+      "skip": "Passer la configuration",
+      "step": "Étape {n} sur {of}",
+      "s1_title": "DCP <em>écoute</em> ton jeu. Il n'y touche pas.",
+      "unread": "Tes réglages n'ont pas pu être relus sur ce PC. On les reprend ici, et rien n'est écouté d'ici là. L'ancien fichier est gardé à côté, sans y toucher.",
+      "s1_lead": "DCP fait une écoute passive du réseau de ton PC. Il n'y retient que quelques messages précis de Dofus, selon ce que tu allumes. Le reste est ignoré.",
+      "see": "Voir la liste exacte de ce qui est écouté",
+      "allowed": "L'écoute est déjà autorisée sur ce PC.",
+      "answer_windows": "Réponds à la demande de Windows, puis reviens ici.",
+      "s2_title": "Connecte ton <em>compte</em> DCP",
+      "s2_lead": "Ça se passe sur le site, dans ton navigateur. Le logiciel ne voit jamais ton mot de passe : il reçoit un accès propre à cet appareil.",
+      "s2_points": "Tes points et tes accès temps réel sont sur ton compte.",
+      "s2_fights": "Tes combats y arrivent en privé : toi seul les vois.",
+      "confirming": "Le logiciel attend ta confirmation sur le site. Cette fenêtre peut rester ouverte.",
+      "no_account": "Pas de compte, ou pas maintenant ? Ça se fait aussi plus tard, depuis l'accueil.",
+      "s3_title": "Choisis ce qui est <em>allumé</em>",
+      "s3_lead": "Au départ tout est allumé. Éteins ce que tu ne veux pas : le « ? » dit ce que fait chaque ligne.",
+      "done": "Terminer",
+      "after_last": "Rien n'est figé : ces lignes se retrouvent dans <b>« {screen} »</b>, et le lancement avec Windows dans <b>« {soft} »</b>.",
+      "after": "<b>« {skip} »</b> garde les réglages de l'étape 3 tels qu'ils sont (au départ : tout allumé). Tout se change ensuite dans <b>« {screen} »</b>."
+    }
+  },
+  "overlay": {
+    "kamas": "{n} K",
+    "million": "{n} M",
+    "billion": "{n} Md",
+    "percent": "{n} %",
+    "cheapest": "Le moins cher",
+    "listings": "Annonces",
+    "points_tip": "Tes points. Tu en gagnes quand un prix que tu vois sert aux autres.",
+    "remainder": "Reliquat",
+    "chances": "% de réussite sous chaque rune",
+    "rune_tip": "Ton résultat est partagé pour corriger les %.",
+    "per_rune": "par rune",
+    "tier": {
+      "brut": "Jet brut",
+      "bon": "Bon jet",
+      "beau": "Beau jet"
+    },
+    "tier_from": "{tier} dès",
+    "lot": "{price} les {n}",
+    "nothing": "rien en vente",
+    "sold": "Vendus",
+    "per_day": "{n} / jour",
+    "your_listing": "Ton annonce {prices}",
+    "your_listings": "Tes annonces ({n})",
+    "as_good_from": "aussi bon dès {price} ailleurs",
+    "nothing_cheaper": "rien d'aussi bon moins cher",
+    "yours_worth": "Le tien vaut",
+    "yours": "Les tiens ({n})",
+    "about": "≈ {value}",
+    "range": "{low} à {high}",
+    "listings_count": "Tes annonces",
+    "best_price": "Au meilleur prix",
+    "cheaper_elsewhere": "Moins cher ailleurs",
+    "never_seen": "Prix jamais vus",
+    "beaten": "{rival} ailleurs · la tienne {price} · vu {ago}",
+    "and": "et",
+    "more": "{n} de plus",
+    "just_now": "à l'instant",
+    "hours_ago": "il y a {n} h",
+    "days_ago": "il y a {n} j",
+    "unheard": "L'écoute ne répond pas. Ouvre DCP.",
+    "unknown_server": "serveur inconnu"
+  }
+}

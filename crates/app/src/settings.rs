@@ -34,6 +34,9 @@ pub struct Settings {
     pub autostart: bool,
     /// Install a newer version by itself when nothing is being played (see `update`).
     pub auto_update: bool,
+    /// The language the application speaks, by its code; empty for the one of Windows (see `i18n`).
+    /// Settings from before the application spoke other languages keep it in French.
+    pub language: String,
     /// The last version an automatic installation was tried for: one try per version.
     pub update_tried: String,
     /// Address of the price service, when it is not the public one (see `address`), and
@@ -63,7 +66,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         // Everything on: that is what gives the best experience, and each switch says what it does.
-        Self { overlay_market: true, overlay_forge: true, share_market: true, share_forge: true, share_background: true, share_fights: true, follow_trade: false, follow_forge: false, follow_profit: false, follow_log: false, autostart: true, auto_update: true, update_tried: String::new(), service: String::new(), token: String::new(), email: String::new(), expired: false, introduced: false, welcoming: false, unread: false }
+        Self { overlay_market: true, overlay_forge: true, share_market: true, share_forge: true, share_background: true, share_fights: true, follow_trade: false, follow_forge: false, follow_profit: false, follow_log: false, autostart: true, auto_update: true, language: String::new(), update_tried: String::new(), service: String::new(), token: String::new(), email: String::new(), expired: false, introduced: false, welcoming: false, unread: false }
     }
 }
 
@@ -195,8 +198,15 @@ impl Shared {
         }
         // Settings written before the introduction existed belong to a player who already
         // uses the application: they have had the switch in front of them.
-        let older = text.as_deref().and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok()).is_some_and(|kept| kept.get("introduced").is_none());
+        let kept = text.as_deref().and_then(|text| serde_json::from_str::<serde_json::Value>(text).ok());
+        let older = kept.as_ref().is_some_and(|kept| kept.get("introduced").is_none());
         current.introduced |= older;
+        // Settings written before the application spoke other languages belong to a player who
+        // has used it in French: it goes on in French, whatever the language of Windows, until
+        // they choose another.
+        if kept.as_ref().is_some_and(|kept| kept.get("language").is_none()) {
+            current.language = crate::i18n::SOURCE.to_owned();
+        }
         // No settings at all: a first launch, which starts with the first-launch setup. A
         // player who already has settings never sees it: theirs apply as they are. Two cases
         // aside. Settings that could not be read back: see above. And settings left by a
@@ -258,6 +268,15 @@ impl Shared {
         let mut current = self.current.lock().expect("settings");
         (current.token, current.email, current.expired) = (token.to_owned(), email.to_owned(), false);
         self.save(&current);
+    }
+
+    /// The player has chosen the language the application speaks (empty: the one of Windows).
+    pub fn set_language(&self, code: &str) {
+        let mut current = self.current.lock().expect("settings");
+        if current.language != code {
+            current.language = code.to_owned();
+            self.save(&current);
+        }
     }
 
     /// An automatic installation of `version` is about to be tried: it is not tried again.
@@ -400,17 +419,20 @@ fn copy_all(from: &Path, to: &Path) -> io::Result<()> {
 mod tests {
     /// Everything that is listened to is declared once, in `definitions/listened.json`, and
     /// shown as declared: a message the definitions describe and the declaration does not
-    /// name, a line the window or the README does not carry word for word, a switch that does
-    /// not exist, all fail here. This is what guarantees that what is listened to is said.
+    /// name, a line the README does not carry word for word, a switch that does not exist, all
+    /// fail here. The window draws its list from the declaration of its language itself (see
+    /// `i18n::texts`), and keeps no copy of its own; each language declares what French declares
+    /// (see `i18n`). This is what guarantees that what is listened to is said.
     #[test]
     fn everything_listened_to_is_declared_and_shown() {
         let declared: serde_json::Value = serde_json::from_str(include_str!("../../../definitions/listened.json")).expect("the declaration reads");
         let definitions: serde_json::Value = serde_json::from_str(protocol::BUNDLED).expect("the definitions read");
         let (window, readme) = (include_str!("../ui/main.html"), include_str!("../../../README.md"));
+        assert!(window.contains("TEXTS.listened.groups"), "the window does not draw what is listened to from the declaration");
         let mut named: Vec<&str> = declared["recognised_but_ignored"].as_array().expect("a list").iter().filter_map(|name| name.as_str()).collect();
         for group in declared["groups"].as_array().expect("groups") {
             let title = group["title"].as_str().expect("a title");
-            assert!(window.contains(title), "the window does not show « {title} »");
+            assert!(!window.contains(title), "the window keeps a copy of « {title} »");
             assert!(readme.contains(title), "the README does not show « {title} »");
             for switch in group["switches"].as_array().expect("switches") {
                 let name = switch.as_str().expect("a name");
@@ -418,8 +440,7 @@ mod tests {
             }
             for line in group["lines"].as_array().expect("lines") {
                 let text = line["text"].as_str().expect("a text");
-                // The tools' lines are written by the window when a tool is on: it carries them in its script.
-                assert!(window.contains(text) || group["id"] == "tools", "the window does not show « {text} »");
+                assert!(!window.contains(text), "the window keeps a copy of « {text} »");
                 assert!(readme.contains(text), "the README does not show « {text} »");
                 named.extend(line["messages"].as_array().expect("messages").iter().filter_map(|name| name.as_str()));
             }
@@ -653,6 +674,26 @@ mod tests {
         assert!(bring_over(&earlier, &current).expect("brought over"));
         assert_eq!(fs::read_to_string(current.join("settings.json")).expect("settings"), r#"{"token": "secret"}"#);
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn a_player_who_already_used_the_software_keeps_it_in_french_and_a_new_one_gets_windows_own() {
+        let file = std::env::temp_dir().join(format!("settings-language-{}.json", std::process::id()));
+        let _ = fs::remove_file(&file);
+        // A first launch: the language of Windows (an empty choice).
+        let fresh = Shared::load(Some(file.clone()));
+        assert_eq!(fresh.get().language, "");
+        fresh.set_language("es");
+        assert_eq!(Shared::load(Some(file.clone())).get().language, "es");
+        fresh.set_language("");
+        assert_eq!(Shared::load(Some(file.clone())).get().language, "");
+        // Settings from before: French, until the player chooses.
+        fs::write(&file, r#"{"introduced": true, "token": "held"}"#).expect("written");
+        let earlier = Shared::load(Some(file.clone()));
+        assert_eq!(earlier.get().language, "fr");
+        earlier.set_language("pt-br");
+        assert_eq!(Shared::load(Some(file.clone())).get().language, "pt-br");
+        let _ = fs::remove_file(&file);
     }
 
     #[test]

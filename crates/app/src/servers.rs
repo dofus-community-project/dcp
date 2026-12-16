@@ -129,7 +129,7 @@ impl Servers {
 
     /// What to call a server in the interface.
     pub fn name(&self, server: u32, definitions: &Definitions) -> String {
-        definitions.servers.iter().find(|known| known.id == server).map_or_else(|| format!("Serveur {server}"), |known| known.name.clone())
+        definitions.servers.iter().find(|known| known.id == server).map_or_else(|| crate::i18n::say("server.numbered", &[("n", &server.to_string())]), |known| known.name.clone())
     }
 }
 

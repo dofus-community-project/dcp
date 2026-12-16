@@ -1,0 +1,167 @@
+{
+ "about": "Everything the application listens to, and nothing else. A message of definitions/messages.json that is not named here fails the tests, and so does a line that the window (crates/app/ui/main.html) or the README does not show word for word. Adding or changing what is listened to starts here. The messages of a fight are the one family that definitions/messages.json does not describe: their type names change at each update of the game, so the site lists them (the `fights` of /v1/software) and crates/app/src/fights.rs keeps those and no other. Just after an update of the game, until the site has learnt the new names, a fight is recognised by its shape and only what crates/app/src/shapes.rs lets through leaves.",
+ "groups": [
+  {
+   "id": "market",
+   "title": "For the Marketplace",
+   "switches": [
+    "overlay_market",
+    "share_market"
+   ],
+   "lines": [
+    {
+     "text": "the listings of an item you open: prices and rolls",
+     "messages": [
+      "item_offers",
+      "market_request"
+     ]
+    },
+    {
+     "text": "the level and experience of a pet or a mount, with its listing",
+     "messages": []
+    },
+    {
+     "text": "its market price history, a category's list",
+     "messages": [
+      "sales_history",
+      "category_items"
+     ]
+    },
+    {
+     "text": "the day's average prices",
+     "messages": [
+      "average_prices"
+     ]
+    },
+    {
+     "text": "your listings and your items, to compare yours",
+     "messages": [
+      "own_listings",
+      "listing_added",
+      "listing_changed",
+      "listing_removed",
+      "inventory",
+      "character_chosen"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "forge",
+   "title": "For smithmagic",
+   "switches": [
+    "overlay_forge",
+    "share_forge"
+   ],
+   "lines": [
+    {
+     "text": "the item placed in the workshop",
+     "messages": [
+      "workshop_placed"
+     ]
+    },
+    {
+     "text": "the result of each rune",
+     "messages": [
+      "forge_result"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "background",
+   "title": "For background collection",
+   "switches": [
+    "share_background"
+   ],
+   "lines": [
+    {
+     "text": "the characters on your map: their level and their appearance, which tells their class",
+     "messages": [
+      "character_seen",
+      "map_actors"
+     ]
+    },
+    {
+     "text": "the fact that your game is running, minute by minute",
+     "messages": []
+    }
+   ]
+  },
+  {
+   "id": "fights",
+   "title": "For your fights",
+   "switches": [
+    "share_fights"
+   ],
+   "lines": [
+    {
+     "text": "during a fight: its map, the fighters (name, class, level, appearance), the movements, the spells, the damage, the result",
+     "messages": []
+    },
+    {
+     "text": "in a dungeon: the rooms you go through, the map you enter from, the one you leave by, and the game server's time at each",
+     "messages": []
+    },
+    {
+     "text": "outside dungeons: the map you've just arrived on, forgotten as soon as the next one comes if it isn't a dungeon",
+     "messages": []
+    },
+    {
+     "text": "these messages are kept whole: they also carry the number the game gives each fighter and their fight characteristics",
+     "messages": []
+    },
+    {
+     "text": "after a game update, while the site learns its new names: fights and dungeon rooms recognised by their shape; of a fight, only what your game receives solely during fights goes out",
+     "messages": []
+    },
+    {
+     "text": "the game server you play on, sent with the fight",
+     "messages": []
+    }
+   ]
+  },
+  {
+   "id": "tools",
+   "title": "For your tools",
+   "switches": [
+    "follow_trade",
+    "follow_forge",
+    "follow_profit"
+   ],
+   "lines": [
+    {
+     "text": "your Marketplace purchases, your sales cashed in while you play, and the amount of those made while you were away",
+     "messages": [
+      "purchase_notice",
+      "sale_notice",
+      "offline_sales"
+     ]
+    },
+    {
+     "text": "your total kamas, for the Profits tool only",
+     "messages": [
+      "character_sheet"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "always",
+   "title": "Always",
+   "switches": [],
+   "lines": [
+    {
+     "text": "the game server you choose",
+     "messages": [
+      "server_choice",
+      "server_address"
+     ]
+    }
+   ]
+  }
+ ],
+ "recognised_but_ignored": [
+  "crush_result"
+ ]
+}

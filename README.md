@@ -8,6 +8,8 @@ Projet de joueurs, sans lien avec Ankama. Nous ne garantissons rien sur la posit
 
 DCP est un site de prix de l'hôtel de vente de Dofus, tenu à jour par les joueurs. Ce logiciel Windows fait une écoute passive de quelques messages que ton jeu reçoit, partage les prix de l'HDV avec le site, et affiche les prix des autres joueurs dans une fenêtre posée par-dessus le jeu. Il envoie aussi tes combats sur ton compte, pour que tu les revoies sur le site.
 
+Le logiciel parle français, anglais, espagnol et portugais du Brésil (English, Español, Português). À l'installation, il prend la langue de Windows quand il la parle, l'anglais sinon ; si tu l'utilisais déjà, il reste en français. « Langue », dans « Logiciel », en choisit une autre. Ce README reste en français ; ce qui est écouté est déclaré dans chaque langue (voir plus bas).
+
 ## Ce qui est écouté
 
 L'écoute se fait sur le réseau de ton PC, en lecture seule, sur le port du jeu uniquement. De ce qui passe, le logiciel ne retient que les messages de cette liste. Le reste est ignoré.
@@ -92,16 +94,16 @@ Ce que tes outils notent pour ton compte, si tu en allumes un (`crates/app/src/p
 - chaque envoi a sa ligne dans le journal, marquée « pour toi » ;
 - éteindre un outil efface ce qui attendait encore pour lui sur ton PC. Ce qui est déjà sur ton compte y reste, tant que tu ne l'effaces pas sur le site.
 
-Les questions posées au site pour l'affichage en jeu, tant que cet affichage est allumé, avec l'accès de ton compte : le site sait qui les pose. Il répond et n'en garde rien :
+Les questions posées au site pour l'affichage en jeu, tant que cet affichage est allumé, avec l'accès de ton compte : le site sait qui les pose. Il répond et n'en garde rien. Quand le logiciel ne parle pas français, la question sur tes annonces porte aussi sa langue (`?lang=en`, par exemple), pour que le site réponde avec les noms du jeu dans cette langue :
 
 - ce que vaut l'objet que tu regardes, et ses lignes pour la forgemagie (son numéro) ;
 - quels prix sont à voir dans la liste ouverte (les numéros des objets de la catégorie) ;
 - ce que valent tes exemplaires de l'objet ouvert (leur jet) ;
 - où en sont tes annonces (objet, prix et jet de chacune).
 
-Pour le compte : une demande de connexion, qui ne dit rien de toi et ouvre le site dans ton navigateur ; une fois que tu as confirmé sur le site, le logiciel reçoit un accès propre à cet appareil et l'adresse de ton compte, pour l'afficher. Cet accès part avec tout ce qui part de ton jeu (partages, collecte de fond, combats, notes de tes outils) et avec chaque question posée pour l'affichage en jeu : c'est ce qui dit au site que c'est toi. Il ne part pas avec les téléchargements du paragraphe suivant.
+Pour le compte : une demande de connexion, qui ne dit rien de toi et ouvre le site dans ton navigateur, sur sa page de connexion dans la langue du logiciel (`/fr/lier`, `/en/link`…) ; une fois que tu as confirmé sur le site, le logiciel reçoit un accès propre à cet appareil et l'adresse de ton compte, pour l'afficher. Cet accès part avec tout ce qui part de ton jeu (partages, collecte de fond, combats, notes de tes outils) et avec chaque question posée pour l'affichage en jeu : c'est ce qui dit au site que c'est toi. Il ne part pas avec les téléchargements du paragraphe suivant.
 
-Au démarrage, le logiciel télécharge du site la liste des objets et les empreintes de leurs icônes, pour reconnaître les lignes de l'HDV. Pour les mises à jour, il lit `latest.json` sur la page des versions de ce dépôt. Au démarrage puis toutes les heures, il demande au site la plus ancienne version acceptée et la liste des messages d'un combat (`/v1/software`), et, si « Mes combats » est allumé, la liste des cartes de donjon (`/v1/dungeons/maps`). Rien de toi n'est envoyé dans ces cas.
+Au démarrage, le logiciel télécharge du site la liste des objets et les empreintes de leurs icônes, pour reconnaître les lignes de l'HDV. Quand il ne parle pas français, il télécharge aussi les noms des objets dans sa langue (`/v1/items/order?lang=en`, par exemple), pour les afficher dans le journal : la langue choisie est tout ce que cette demande dit de toi. Pour les mises à jour, il lit `latest.json` sur la page des versions de ce dépôt. Au démarrage puis toutes les heures, il demande au site la plus ancienne version acceptée et la liste des messages d'un combat (`/v1/software`), et, si « Mes combats » est allumé, la liste des cartes de donjon (`/v1/dungeons/maps`). Rien de toi n'est envoyé dans ces cas.
 
 Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Journal », en bas de la fenêtre. L'accueil en donne le compte du jour, famille par famille ; ce compte est fait sur ton PC, à partir de ce journal. Le fichier du journal (`shared.log`) garde 30 jours de lignes ; il est alors mis de côté (`shared.earlier.log`, à la place du précédent) et un nouveau commence. Il reste donc entre 30 et 60 jours sur ton PC, jamais plus.
 
@@ -121,7 +123,7 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | `background.json` | la collecte de fond pas encore envoyée | 72 heures, 5 000 personnages par heure et par serveur |
 | `hosts.json` | l'adresse des serveurs de jeu absents des définitions | une ligne par serveur de jeu |
 | `settings.json`, `settings.unread.json` | tes réglages, et au plus une copie de réglages illisibles | deux fichiers |
-| `items.json`, `icons.json`, `icons-learnt.json`, `tally.json`, `source.salt` | la liste des objets, les empreintes d'icônes, ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus |
+| `items.json`, `items.<langue>.json`, `icons.json`, `icons-learnt.json`, `tally.json`, `source.salt` | la liste des objets, leurs noms dans la langue du logiciel (si ce n'est pas le français), les empreintes d'icônes, ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus |
 
 `events.log` et `trace.jsonl` n'existent que si tu les demandes (variables d'essai, fichier `trace.on`) : eux n'ont pas de limite.
 
@@ -146,8 +148,9 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | Quelle partie demande les droits d'administrateur ? | `crates/service`, courte exprès : c'est `dcp-reader-service.exe` |
 | Qu'est-ce qui est ignoré quand un interrupteur est éteint ? | `listens_to`, `shares`, `keeps` et `records_fights`, dans `crates/app/src/settings.rs` |
 | Qu'est-ce qui retient tout pendant la configuration du premier lancement ? | `welcoming`, dans le même fichier : tant qu'il est vrai, `listens_to`, `notes_background` et `records_fights` répondent non, donc aucun message du jeu n'est retenu, le choix du serveur compris |
-| Où sont rangés les interrupteurs de la fenêtre ? | `FAMILIES` et `FEATURES`, dans `crates/app/ui/main.html` : une fonctionnalité de plus est une ligne de plus dans cette liste |
-| Qu'est-ce qui est écouté, en un seul endroit ? | `definitions/listened.json` : la déclaration que la fenêtre et ce fichier reprennent mot pour mot (un test le vérifie) |
+| Où sont rangés les interrupteurs de la fenêtre ? | `FAMILIES` et `FEATURES`, dans `crates/app/ui/main.html` : une fonctionnalité de plus est une ligne de plus dans cette liste, et ses textes dans chaque fichier de `crates/app/locales` |
+| Qu'est-ce qui est écouté, en un seul endroit ? | `definitions/listened.json` : la déclaration que la fenêtre affiche et que ce fichier reprend mot pour mot. Dans les autres langues, `listened.en.json`, `listened.es.json`, `listened.pt-br.json` : les mêmes lignes, dans le même ordre, pour les mêmes messages (des tests le vérifient) |
+| Où sont les textes du logiciel ? | `crates/app/locales/<langue>.json`, un fichier par langue : la fenêtre, l'affichage en jeu, le journal, l'icône près de l'horloge. Une langue de plus, c'est son fichier de textes et sa déclaration `definitions/listened.<langue>.json` (`crates/app/build.rs` les trouve tout seul ; un test vérifie qu'il ne manque rien), plus son nom parmi les langues de l'installeur, dans `crates/app/tauri.conf.json` |
 | Qu'est-ce qui part ? | `crates/app/src/contribute.rs` (ce qui est partagé), `crates/app/src/background.rs` (la collecte de fond), `crates/app/src/fights.rs` (tes combats), `crates/app/src/personal.rs` (ce que tes outils notent pour ton compte) et `crates/app/src/service.rs` (les questions pour l'affichage en jeu) |
 | Que reste-t-il d'un message avant l'envoi ? | `described`, dans `crates/protocol/src/matcher.rs`. Les messages d'un combat partent entiers : voir `crates/app/src/fights.rs` |
 | Quels messages sont gardés pendant un combat, et où s'arrête un donjon ? | `Recorder::take`, dans `crates/app/src/fights.rs`, avec toutes ses limites en tête de fichier |
@@ -171,7 +174,7 @@ L'installeur téléchargé n'est accepté que s'il porte la signature du projet 
 | Où | Nom |
 |---|---|
 | Programme | `DCP.exe` |
-| Demande d'autorisation, service Windows | `dcp-reader-service.exe`, « DCP Reader Service » |
+| Demande d'autorisation, service Windows | `dcp-reader-service.exe`, « DCP Reader Service », décrit dans la langue du logiciel au moment où tu autorises l'écoute |
 | Règle du pare-feu | « DCP Reader Service » |
 | Dossier du service | `%ProgramFiles%\DCP` |
 | Dossier de données | `%LOCALAPPDATA%\DCP` |

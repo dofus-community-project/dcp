@@ -30,6 +30,16 @@ impl Picture {
     fn screen(&self) -> Screen<'_> {
         Screen::new(&self.pixels, self.width, self.height, self.channels)
     }
+
+    fn pixel(&self, x: usize, y: usize) -> [u8; 3] {
+        let at = (y * self.width + x) * self.channels;
+        [self.pixels[at], self.pixels[at + 1], self.pixels[at + 2]]
+    }
+
+    fn paint(&mut self, x: usize, y: usize, color: [u8; 3]) {
+        let at = (y * self.width + x) * self.channels;
+        self.pixels[at..at + 3].copy_from_slice(&color);
+    }
 }
 
 fn captures(folder: &Path) -> Vec<(String, PathBuf)> {
@@ -67,11 +77,12 @@ fn windows_are_found_where_they_are_and_nowhere_else() {
     let mut checked = 0;
     for (name, path) in captures(Path::new(&folder)) {
         let picture = Picture::load(&path);
+        // A whole look, as the overlay makes it: the picture taken in, every window looked for.
+        let started = Instant::now();
         let screen = picture.screen();
-        for window in GameWindow::ALL {
-            let started = Instant::now();
-            let found = find(&screen, window, 1.0);
-            slowest = slowest.max(started.elapsed().as_millis());
+        let found: Vec<_> = GameWindow::ALL.into_iter().map(|window| (window, find(&screen, window, 1.0))).collect();
+        slowest = slowest.max(started.elapsed().as_millis());
+        for (window, found) in found {
             checked += 1;
             // Captures not listed above are only timed.
             let Some((_, shown, corner, width)) = expected.iter().find(|(prefix, ..)| name.starts_with(prefix)) else {
@@ -88,7 +99,38 @@ fn windows_are_found_where_they_are_and_nowhere_else() {
         }
     }
     assert!(checked > 0, "no capture found in {folder}");
-    println!("{checked} searches, slowest {slowest} ms");
+    println!("{checked} searches, slowest look over the four windows {slowest} ms");
+}
+
+/// The same windows with their titles rubbed out and replaced by others, as in a game played
+/// in another language: they are found at the same places.
+#[test]
+fn windows_are_found_whatever_language_their_titles_are_written_in() {
+    let Ok(folder) = std::env::var("LOCATOR_CAPTURES") else {
+        return;
+    };
+    let mut checked = 0;
+    for (name, path) in captures(Path::new(&folder)) {
+        let mut picture = Picture::load(&path);
+        let found: Vec<_> = GameWindow::ALL.into_iter().filter_map(|window| find(&picture.screen(), window, 1.0)).collect();
+        for located in &found {
+            let (left, top, width) = (located.x as usize, located.y as usize, located.width as usize);
+            let header = picture.pixel(left + 15, top + 25);
+            // The middle of the header, where the title is, painted over; then a longer title.
+            for y in top + 8..top + 44 {
+                for x in left + width / 5..left + width * 4 / 5 {
+                    let white = (18..36).contains(&(y - top)) && (left + width / 4..left + width * 3 / 4).contains(&x) && (x - left - width / 4) % 23 < 15;
+                    picture.paint(x, y, if white { [250, 250, 250] } else { header });
+                }
+            }
+        }
+        for located in found {
+            let again = find(&picture.screen(), located.window, 1.0).unwrap_or_else(|| panic!("{name}: {:?} lost with another title", located.window));
+            assert_eq!((again.x, again.y, again.width), (located.x, located.y, located.width), "{name}");
+            checked += 1;
+        }
+    }
+    assert!(checked >= 11, "only {checked} windows checked");
 }
 
 /// Second series, in `serie2`: the marketplace dragged elsewhere, then a smaller game window.

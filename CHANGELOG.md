@@ -3,6 +3,34 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.4.0
+
+- Le logiciel parle anglais, espagnol et portugais du Brésil, en plus du français. À
+  l'installation, il prend la langue de Windows quand il la parle, l'anglais sinon. Si tu
+  l'utilisais déjà, il reste en français. « Langue », dans « Logiciel », en choisit une autre, et
+  la fenêtre et l'affichage en jeu changent tout de suite. Il dit les
+  choses avec les mots du site et du jeu dans chaque langue : Marketplace, Mercadillo, Mercado
+  pour l'HDV ; Smithmagic, Forjamagia pour la forgemagie. En français, rien ne change.
+- L'installeur parle aussi ces quatre langues, celle de Windows d'abord.
+- La page de connexion de ton compte s'ouvre dans la langue du logiciel (`/en/link`,
+  `/es/vincular`…).
+- Les noms des objets, dans le journal et dans tes annonces au-dessus de ton HDV, sont dans la
+  langue du logiciel. Pour ça, quand ce n'est pas le français, le logiciel demande au site les
+  noms dans cette langue (`?lang=en`, par exemple) et les garde dans `items.<langue>.json` ; la
+  question sur tes annonces porte aussi la langue. C'est tout ce que ça dit de toi. Le README le
+  dit.
+- Ce qui est écouté est déclaré dans chaque langue (`definitions/listened.en.json`,
+  `listened.es.json`, `listened.pt-br.json`). Un test vérifie que chaque langue liste exactement
+  ce que liste le français, dans le même ordre ; ce qui est écouté ne change pas.
+- Au-dessus de ton HDV, quand tout ne tient pas sur deux lignes, ce que tu as de l'objet (ton
+  annonce, les tiens) passe sur une troisième ligne : la barre ne déborde plus sur le jeu.
+- L'affichage en jeu marche quelle que soit la langue de ton jeu. Le logiciel ne reconnaît plus
+  l'HDV et l'atelier au texte de leur titre, mais à leur cadre et à leurs icônes, qui sont les
+  mêmes dans toutes les langues. Il les trouve aussi plus vite.
+- Les % des runes s'affichent dans tous les ateliers de forgemagie. Jusqu'ici, seul l'atelier de
+  costumage était reconnu : le titre de l'atelier change avec le métier (Forgemager,
+  Joaillomager, Cordomager…).
+
 ## 0.3.2
 
 - Tes combats ne s'arrêtent plus à chaque mise à jour du jeu. Ses messages changent alors de

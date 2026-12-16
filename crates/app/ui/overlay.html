@@ -6,7 +6,9 @@
   html, body { margin: 0; height: 100%; background: transparent; overflow: hidden; font-family: "Segoe UI", sans-serif; color: #f1f1f7; }
   .bar { position: absolute; display: none; flex-direction: column; box-sizing: border-box; white-space: nowrap;
          background: rgba(40, 42, 74, .97); box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .07) inset; }
-  .row { flex: 1; display: flex; align-items: center; gap: inherit; min-width: 0; }
+  /* A row never spills past its bar, whatever the length of its words: what cannot fit is moved
+     to the second row first (see `fit`), and only then cut at the bar's edge. */
+  .row { flex: 1; display: flex; align-items: center; gap: inherit; min-width: 0; overflow: hidden; }
   .row + .row { border-top: 1.5px solid rgba(255, 255, 255, .07); }
   .row > *, .row [data-field] > * { flex-shrink: 0; }
   .label { color: #8687a8; text-transform: uppercase; letter-spacing: .06em; font-size: .82em; }
@@ -63,29 +65,41 @@
 <div class="bar" data-kind="market">
   <div class="row" data-row="main">
     <span data-field="mine" style="display: contents"></span>
-    <span class="label">Le moins cher</span><span class="value lime" data-field="cheapest">—</span>
-    <span data-field="count" style="display: contents"><span class="sep"></span><span class="label">Annonces</span><span class="value" data-field="offers">—</span></span>
+    <span class="label" data-t="overlay.cheapest"></span><span class="value lime" data-field="cheapest">—</span>
+    <span data-field="count" style="display: contents"><span class="sep"></span><span class="label" data-t="overlay.listings"></span><span class="value" data-field="offers">—</span></span>
     <span data-field="sales" style="display: contents"></span>
     <span data-field="tiers" style="display: contents"></span>
-    <span class="grow"></span><span class="label" data-field="state"></span><span class="label lime points" data-field="points" data-tip="Tes points. Tu en gagnes quand un prix que tu vois sert aux autres." hidden></span>
+    <span class="grow"></span><span class="label" data-field="state"></span><span class="label lime points" data-field="points" data-tip="overlay.points_tip" hidden></span>
   </div>
+  <div class="row" data-row="own" hidden></div>
   <div class="row" data-row="selling" hidden></div>
   <div class="row" data-row="more" hidden></div>
 </div>
 <div class="bar" data-kind="forge">
   <div class="row">
-    <span class="label">Reliquat</span><span class="value lime" data-forge="remainder">—</span>
-    <span class="sep"></span><span class="label">% de réussite sous chaque rune</span>
+    <span class="label" data-t="overlay.remainder"></span><span class="value lime" data-forge="remainder">—</span>
+    <span class="sep"></span><span class="label" data-t="overlay.chances"></span>
     <span class="grow"></span>
-    <span data-forge="earns" data-tip="Ton résultat est partagé pour corriger les %." style="display: contents"><span class="gain-chip" data-forge="gain">+0,2</span><span class="label">par rune</span></span>
-    <span class="label lime points" data-forge="points" data-tip="Tes points. Tu en gagnes quand un prix que tu vois sert aux autres." hidden></span><span class="beta">bêta</span>
+    <span data-forge="earns" data-tip="overlay.rune_tip" style="display: contents"><span class="gain-chip" data-forge="gain"></span><span class="label" data-t="overlay.per_rune"></span></span>
+    <span class="label lime points" data-forge="points" data-tip="overlay.points_tip" hidden></span><span class="beta" data-t="common.beta"></span>
   </div>
 </div>
 <div id="chances"></div>
 <div id="marks"></div>
 <div class="tip" id="tip"></div>
-<script>
+<script type="module">
   const { listen } = window.__TAURI__.event;
+  // The overlay's words, in the language the application speaks (see crates/app/src/i18n.rs).
+  // No text is written in this file: each has one place, crates/app/locales/{language}.json.
+  const TEXTS = await window.__TAURI__.core.invoke("texts"), INTL = TEXTS.intl;
+  document.documentElement.lang = TEXTS.lang;
+  const t = (key, values = {}) => String(TEXTS.messages[key] ?? key).replace(/\{(\w+)\}/g, (all, name) => (name in values ? values[name] : all));
+  const number = (n, options) => n.toLocaleString(INTL, options);
+  for (const node of document.querySelectorAll("[data-t]")) node.textContent = t(node.dataset.t);
+  // A word about a part of a bar, said when the mouse rests on it (see `hover`).
+  for (const node of document.querySelectorAll("[data-tip]")) node.dataset.tip = t(node.dataset.tip);
+  // Another language chosen: the overlay starts again in it.
+  listen("language", () => location.reload());
   const market = document.querySelector('.bar[data-kind="market"]');
   const forgeBar = document.querySelector('.bar[data-kind="forge"]');
   const bars = { market, forge: forgeBar };
@@ -96,9 +110,10 @@
   const ROW = 52;
   const placed = {};
 
-  // Whole kamas under a million, then millions and billions: "K" is the kama itself in game.
-  const kamas = (n) => n < 1e6 ? n.toLocaleString("fr-FR") + " K"
-    : (n < 1e9 ? (n / 1e6).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " M" : (n / 1e9).toLocaleString("fr-FR", { maximumFractionDigits: 2 }) + " Md");
+  // Whole kamas under a million, then millions and billions as the language says them: "K" is
+  // the kama itself in game, never a thousand.
+  const kamas = (n) => n < 1e6 ? t("overlay.kamas", { n: number(n) })
+    : t(n < 1e9 ? "overlay.million" : "overlay.billion", { n: number(n < 1e9 ? n / 1e6 : n / 1e9, { maximumFractionDigits: 2 }) });
 
   function group(label, value, leading) {
     const [sep, name, text] = ["span", "span", "span"].map((tag) => document.createElement(tag));
@@ -116,11 +131,14 @@
   }
 
   // Everything on one row when it fits. Otherwise nothing is dropped: the price tiers move to
-  // a second row and the bar grows upwards.
+  // a second row and the bar grows upwards; then what sells per day; then what the player has
+  // of the item takes a row of its own, under the first.
   function fit() {
     const at = placed.market;
     if (!at) return;
     const selling = market.querySelector('[data-row="selling"]'), tail = [main.querySelector(".grow") || selling.querySelector(".grow"), field("state"), field("points")];
+    const own = market.querySelector('[data-row="own"]');
+    own.hidden = true;
     selling.hidden = mode !== "selling";
     main.hidden = mode === "selling";
     if (mode === "selling") {
@@ -135,6 +153,7 @@
       }
       return;
     }
+    main.prepend(field("mine"));
     main.append(...tail);
     const tiers = field("tiers"), sales = field("sales");
     main.insertBefore(sales, main.querySelector(".grow"));
@@ -149,6 +168,11 @@
       place(market, at, 2);
       // Still too wide: what sells per day goes down as well.
       if (main.scrollWidth > main.clientWidth) more.prepend(sales);
+      if (main.scrollWidth > main.clientWidth) {
+        own.hidden = false;
+        own.replaceChildren(field("mine"));
+        place(market, at, 3);
+      }
     } else {
       for (const part of tiers.children) part.hidden = false;
     }
@@ -182,7 +206,7 @@
       const parts = [edge];
       if (mark.gain_y != null) {
         const gain = document.createElement("span");
-        gain.className = "mark-gain" + (mark.urgent ? " urgent" : ""); gain.textContent = "+" + ((mark.gain || 5) / 10).toLocaleString("fr-FR");
+        gain.className = "mark-gain" + (mark.urgent ? " urgent" : ""); gain.textContent = "+" + number((mark.gain || 5) / 10);
         Object.assign(gain.style, { left: px(mark.x + mark.width - 56 * scale), top: px(mark.gain_y), width: px(44 * scale), fontSize: px(14 * scale), lineHeight: px(22 * scale) });
         parts.push(gain);
       }
@@ -209,7 +233,7 @@
     ring.className = "mark-ring";
     Object.assign(ring.style, { left: px(spot.x - 2 * scale), top: px(spot.y - 2 * scale), width: px(spot.size + 4 * scale), height: px(spot.size + 4 * scale), borderRadius: px(9 * scale) });
     const gain = document.createElement("span");
-    gain.className = "mark-gain" + (tenths > 10 ? " urgent" : ""); gain.textContent = "+" + ((tenths || 10) / 10).toLocaleString("fr-FR");
+    gain.className = "mark-gain" + (tenths > 10 ? " urgent" : ""); gain.textContent = "+" + number((tenths || 10) / 10);
     Object.assign(gain.style, { left: px(spot.x + spot.size + 9 * scale), top: px(spot.y + (spot.size - 22 * scale) / 2), width: px(36 * scale), fontSize: px(14 * scale), lineHeight: px(22 * scale) });
     historyParts = [ring, gain];
     document.getElementById("marks").append(ring, gain);
@@ -225,13 +249,13 @@
     layer.replaceChildren();
     if (!at) return;
     place(forgeBar, at, 1);
-    forgeBar.querySelector('[data-forge="remainder"]').textContent = bench ? bench.remainder.toLocaleString("fr-FR") : "—";
+    forgeBar.querySelector('[data-forge="remainder"]').textContent = bench ? number(bench.remainder) : "—";
     if (!bench) return;
     const ratio = window.devicePixelRatio || 1, px = (n) => n / ratio + "px";
     bench.rows.forEach((row, line) => row.cells.forEach((cell, column) => {
       const label = document.createElement("span");
       label.className = "chance " + (cell.passing >= 80 ? "good" : cell.passing >= 50 ? "fair" : "poor");
-      label.textContent = Math.round(cell.passing) + " %";
+      label.textContent = t("overlay.percent", { n: Math.round(cell.passing) });
       Object.assign(label.style, {
         left: px(at.x + (CELL.left + CELL.across * column) * at.scale), top: px(at.y + (CELL.top + CELL.down * line + 31) * at.scale),
         width: px(CELL.size * at.scale), fontSize: px(12.5 * at.scale), lineHeight: px(16 * at.scale),
@@ -244,6 +268,7 @@
   // What a rune earns, said once in the bar; it lifts for an instant each time one is played
   // and its outcome shared. Hidden when the player does not share forge outcomes.
   const earns = forgeBar.querySelector('[data-forge="earns"]'), gain = forgeBar.querySelector('[data-forge="gain"]');
+  gain.textContent = "+" + number(0.2);
   const sharing = (on) => { for (const part of earns.children) part.hidden = !on; };
   window.__TAURI__.core.invoke("switches").then((switches) => sharing(switches.share_forge), () => {});
   listen("rune", ({ payload }) => {
@@ -269,25 +294,25 @@
 
   // The player's own listings, shown while the selling side is what the game last spoke of.
   let mode = "item", standing = { count: 0, best: 0, unread: 0, beaten: [] };
-  const ago = (hours) => hours < 1 ? "à l'instant" : hours < 48 ? "il y a " + Math.round(hours) + " h" : "il y a " + Math.round(hours / 24) + " j";
+  const ago = (hours) => hours < 1 ? t("overlay.just_now") : hours < 48 ? t("overlay.hours_ago", { n: Math.round(hours) }) : t("overlay.days_ago", { n: Math.round(hours / 24) });
   function sellingParts() {
-    const parts = group("Tes annonces", standing.count.toLocaleString("fr-FR"));
+    const parts = group(t("overlay.listings_count"), number(standing.count));
     parts.pop();
-    if (standing.best) { const best = group("Au meilleur prix", standing.best.toLocaleString("fr-FR"), true); best[2].classList.add("lime"); parts.push(...best); }
+    if (standing.best) { const best = group(t("overlay.best_price"), number(standing.best), true); best[2].classList.add("lime"); parts.push(...best); }
     if (standing.beaten.length) {
-      const beaten = group("Moins cher ailleurs", standing.beaten.length.toLocaleString("fr-FR"), true);
+      const beaten = group(t("overlay.cheaper_elsewhere"), number(standing.beaten.length), true);
       beaten[2].style.color = "#f0a843";
       parts.push(...beaten);
     }
-    if (standing.unread) parts.push(...group("Prix jamais vus", standing.unread.toLocaleString("fr-FR"), true));
+    if (standing.unread) parts.push(...group(t("overlay.never_seen"), number(standing.unread), true));
     return parts;
   }
   // An undercut listing: the price of the cheapest item at least as good, then the player's.
   function beatenParts(shown) {
     const parts = standing.beaten.slice(0, shown).flatMap((listing) =>
-      group(listing.name, kamas(listing.rival) + " ailleurs · la tienne " + kamas(listing.price) + " · vu " + ago(listing.hours), true));
+      group(listing.name, t("overlay.beaten", { rival: kamas(listing.rival), price: kamas(listing.price), ago: ago(listing.hours) }), true));
     parts.shift(); // no separator at the start of a row
-    if (standing.beaten.length > shown) parts.push(...group("et", (standing.beaten.length - shown).toLocaleString("fr-FR") + " de plus", true));
+    if (standing.beaten.length > shown) parts.push(...group(t("overlay.and"), t("overlay.more", { n: number(standing.beaten.length - shown) }), true));
     return parts;
   }
   listen("selling", ({ payload }) => { standing = payload; mode = payload.count ? "selling" : "item"; fit(); });
@@ -297,7 +322,8 @@
   function showTiers() {
     let floor = Infinity;
     const from = tiers.map((tier) => tier.from).reverse().map((price) => (floor = Math.min(floor, price))).reverse();
-    const parts = tiers.flatMap((tier, at) => at === 0 ? [] : group(tier.label + " dès", kamas(from[at]), true));
+    // A tier is named in the player's language when the site says which it is.
+    const parts = tiers.flatMap((tier, at) => at === 0 ? [] : group(t("overlay.tier_from", { tier: TEXTS.messages[`overlay.tier.${tier.key}`] ?? tier.label }), kamas(from[at]), true));
     field("tiers").replaceChildren(...parts);
     fit();
   }
@@ -318,9 +344,10 @@
     if (listed.length) {
       const beaten = listed.filter((listing) => listing.rival != null);
       const prices = listed.map((listing) => kamas(listing.price)).join(", ");
+      const named = listed.length === 1 ? t("overlay.your_listing", { prices }) : t("overlay.your_listings", { n: listed.length });
       boxes.listed = beaten.length
-        ? box(listed.length === 1 ? "Ton annonce " + prices : `Tes annonces (${listed.length})`, "aussi bon dès " + kamas(Math.min(...beaten.map((listing) => listing.rival))) + " ailleurs", true)
-        : box(listed.length === 1 ? "Ton annonce " + prices : `Tes annonces (${listed.length})`, "rien d'aussi bon moins cher");
+        ? box(named, t("overlay.as_good_from", { price: kamas(Math.min(...beaten.map((listing) => listing.rival))) }), true)
+        : box(named, t("overlay.nothing_cheaper"));
     }
     field("mine").replaceChildren(...[boxes.listed, boxes.held].filter(Boolean));
     fit();
@@ -335,16 +362,16 @@
     offers = payload.offers;
     showMine();
     // Nothing by the unit: the smallest lot on sale is said with its size.
-    field("cheapest").textContent = payload.cheapest != null ? kamas(payload.cheapest) : payload.lot ? kamas(payload.lot[1]) + " les " + payload.lot[0].toLocaleString("fr-FR") : "rien en vente";
+    field("cheapest").textContent = payload.cheapest != null ? kamas(payload.cheapest) : payload.lot ? t("overlay.lot", { price: kamas(payload.lot[1]), n: number(payload.lot[0]) }) : t("overlay.nothing");
     // What stacks comes as one line of best prices by lot size: no count of listings to show.
     for (const part of field("count").children) part.hidden = payload.summary;
-    field("offers").textContent = offers.length.toLocaleString("fr-FR");
+    field("offers").textContent = number(offers.length);
     showTiers();
   });
   listen("worth", ({ payload }) => {
     if (payload.item !== open) return;
     field("sales").replaceChildren(...(payload.per_day == null ? []
-      : group("Vendus", payload.per_day.toLocaleString("fr-FR", { maximumFractionDigits: 1 }) + " / jour", true)));
+      : group(t("overlay.sold"), t("overlay.per_day", { n: number(payload.per_day, { maximumFractionDigits: 1 }) }), true)));
     tiers = payload.tiers;
     valued = payload.valued;
     showTiers();
@@ -353,17 +380,17 @@
   listen("mine", ({ payload }) => {
     if (payload.item !== open || !payload.values.length) return;
     const low = Math.min(...payload.values), high = Math.max(...payload.values);
-    boxes.held = box(payload.values.length === 1 ? "Le tien vaut" : `Les tiens (${payload.values.length})`, "≈ " + kamas(low) + (low === high ? "" : " à " + kamas(high)));
+    boxes.held = box(payload.values.length === 1 ? t("overlay.yours_worth") : t("overlay.yours", { n: payload.values.length }), t("overlay.about", { value: low === high ? kamas(low) : t("overlay.range", { low: kamas(low), high: kamas(high) }) }));
     showMine();
   });
   const told = (payload) => {
     if (!payload.known) return;
     field("state").classList.toggle("said", !payload.connected); // a sentence, not a heading
-    field("state").textContent = !payload.connected ? "L'écoute ne répond pas. Ouvre DCP." : payload.server || "serveur inconnu";
+    field("state").textContent = !payload.connected ? t("overlay.unheard") : payload.server || t("overlay.unknown_server");
     const points = field("points");
     points.hidden = !payload.connected || !payload.signed; // no account: no points to show
     if (!payload.signed) sharing(false); // nor anything to earn
-    points.innerHTML = SIGN + " " + payload.shared.toLocaleString("fr-FR", { maximumFractionDigits: 1 });
+    points.innerHTML = SIGN + " " + number(payload.shared, { maximumFractionDigits: 1 });
     const forged = forgeBar.querySelector('[data-forge="points"]');
     forged.hidden = !payload.connected || !payload.signed;
     forged.innerHTML = points.innerHTML;

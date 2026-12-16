@@ -1,0 +1,529 @@
+{
+  "language": {
+    "name": "English",
+    "intl": "en-GB",
+    "site": "en/link"
+  },
+  "number": {
+    "group": ",",
+    "grouping_from": 1000,
+    "million": "{n} M",
+    "billion": "{n} B"
+  },
+  "common": {
+    "beta": "beta",
+    "own": "for you",
+    "later": "Later",
+    "continue": "Continue",
+    "back": "Back"
+  },
+  "tray": {
+    "open": "Open the window",
+    "quit": "Quit",
+    "welcoming": "DCP: setup to finish, nothing is listened to",
+    "outdated": "DCP: listening needs updating",
+    "unallowed": "DCP: listening not allowed yet",
+    "playing": "DCP: listening to your game",
+    "waiting": "DCP: waiting for the game"
+  },
+  "account": {
+    "label": "DCP app (Windows)",
+    "expired": "Your sign-in is no longer valid. Sign in again to keep sharing.",
+    "unreached": "The DCP site isn't responding. Check your connection and try again.",
+    "unexpected": "Unexpected response from the DCP site. Try again in a moment.",
+    "too_late": "The code has expired. Start again.",
+    "cancelled": "Sign-in cancelled."
+  },
+  "service": {
+    "description": "Passive listening to Dofus prices for Dofus Community Project. Listening only: nothing is sent or changed."
+  },
+  "server": {
+    "unknown": "Server not recognised",
+    "numbered": "Server {n}"
+  },
+  "journal": {
+    "kind": {
+      "lots": "listings",
+      "cours": "market price history",
+      "liste": "list",
+      "prix": "average prices",
+      "atelier": "placed in the workshop",
+      "clic": "rune result",
+      "fond": "background collection: their level and class",
+      "heure": "background collection: your playtime",
+      "perso-achat": "for your tools: a Marketplace purchase",
+      "perso-vente": "for your tools: a sale cashed in",
+      "perso-ventes-absence": "for your tools: the amount of each",
+      "perso-annonces": "for your tools: item, price and roll of each",
+      "perso-annonce-posee": "for your tools: an item put up for sale",
+      "perso-annonce-changee": "for your tools: a price changed",
+      "perso-annonce-retiree": "for your tools: a listing gone",
+      "perso-inventaire": "for your tools: what you're carrying",
+      "perso-banque": "for your tools: what it holds",
+      "perso-stock": "for your tools: inventory or bank",
+      "perso-fiche": "for your tools: your total",
+      "perso-atelier": "for your tools: placed in the workshop",
+      "perso-rune": "for your tools: the rune and its result",
+      "perso-combat": "on your account: only you can see it",
+      "perso-donjon": "on your account, in one piece: only you can see it",
+      "perso-attente": "on your account: the game has just been updated, it will show up as soon as the site knows the new version",
+      "question-valeur": "for the in-game display: what it's worth",
+      "question-lignes": "for the in-game display: its lines",
+      "question-liste": "for the in-game display: the prices to show",
+      "question-cours": "for the in-game display: its price history",
+      "question-exemplaires": "for the in-game display: the roll of your copies",
+      "question-annonces": "for the in-game display: item, price and roll",
+      "other": "send"
+    },
+    "about": {
+      "all_items": "All items",
+      "met": {
+        "one": "{n} character seen",
+        "other": "{n} characters seen"
+      },
+      "played": "{n} h played",
+      "category": "Category #{n}",
+      "inventory": "Your inventory ({n} items)",
+      "bank": "Your bank ({n} items)",
+      "stock": "A stock ({n} items)",
+      "kamas": "Your kamas",
+      "fight": "A fight",
+      "dungeon": {
+        "one": "A dungeon ({n} fight)",
+        "other": "A dungeon ({n} fights)"
+      },
+      "sold_away": "Sales while you were away ({n})",
+      "listing": "Your listing",
+      "listings": "Your {n} listings",
+      "item": "Item #{n}",
+      "bench": "Item in the workshop"
+    }
+  },
+  "window": {
+    "header": {
+      "minimize": "Minimise",
+      "minimize_label": "Minimise the window",
+      "close_label": "Close the window",
+      "close": "Close the window. The app stays next to the clock and listens to nothing while Dofus is closed.",
+      "close_welcoming": "Close the window. Setup is still to finish: until then, DCP listens to nothing and doesn't start with Windows."
+    },
+    "tabs": {
+      "label": "The places in the app",
+      "home": "Home",
+      "share": "Switched on",
+      "sent": "Log",
+      "soft": "App"
+    },
+    "screen": "What's switched on",
+    "home": {
+      "starting": "Starting…",
+      "account": "Account",
+      "today": "Today",
+      "points_earned": "points earned by sharing",
+      "points_title": "{n} points",
+      "access": {
+        "one": "real-time pass on the site",
+        "other": "real-time passes on the site"
+      },
+      "access_rule": "10 points = 1 pass. In game, the prices over your Marketplace are always real-time.",
+      "off": {
+        "one": "{n} line switched off",
+        "other": "{n} lines switched off"
+      },
+      "servers": "{n} servers",
+      "state": {
+        "outdated": "Listening needs updating",
+        "unallowed": "Listening not allowed yet",
+        "playing": "Listening to your game",
+        "waiting": "Waiting for the game"
+      },
+      "detail": {
+        "outdated": "Windows is asking for your permission again.",
+        "unallowed": "Without it, the app hears nothing from your game.",
+        "unknown_server": "Server not recognised: nothing goes out.",
+        "waiting": "Start Dofus, the app will see it."
+      }
+    },
+    "today": {
+      "see": "See these lines in the log",
+      "nothing": "Nothing has gone out yet today.",
+      "no_account": "Without a connected account, nothing goes out.",
+      "no_listening": "Without listening, the app hears nothing from your game.",
+      "open_one": "Open an item at the Marketplace, it goes out by itself.",
+      "prices": {
+        "one": "{n} price reading",
+        "other": "{n} price readings"
+      },
+      "notes": {
+        "one": "{n} entry for your tools",
+        "other": "{n} entries for your tools"
+      },
+      "met": {
+        "one": "{n} character seen",
+        "other": "{n} characters seen"
+      },
+      "fights": {
+        "one": "{n} fight",
+        "other": "{n} fights"
+      },
+      "dungeons": {
+        "one": "{n} dungeon",
+        "other": "{n} dungeons"
+      },
+      "runes": {
+        "one": "{n} rune result",
+        "other": "{n} rune results"
+      }
+    },
+    "update": {
+      "new": "New version {version}",
+      "go": "Update",
+      "note": "The app closes then restarts, up to date. Your game isn't touched.",
+      "downloading": "Downloading…",
+      "retry": "Try again",
+      "failed": "The update couldn't be downloaded. Try again in a moment."
+    },
+    "opening": {
+      "checking": "Checking for updates…",
+      "ok": "Up to date",
+      "installing": "Updating to version {version}",
+      "restart": "The app restarts by itself in a moment."
+    },
+    "must": {
+      "title": "Update required",
+      "lead": "The site no longer accepts this version: what you share isn't taken and no longer earns points. The update takes less than a minute.",
+      "go": "Update now"
+    },
+    "listening": {
+      "allow": "Allow listening",
+      "update": "Update listening",
+      "asked": "Windows asks for your permission once.",
+      "see": "See what is listened to"
+    },
+    "account": {
+      "out_lead": "<b>Connect your account to share.</b> Without an account, nothing leaves your PC: you don't earn points, and the prices over your Marketplace don't show.",
+      "sign_in": "Sign in",
+      "out_hint": "This opens the DCP site in your browser. You confirm there, and the app connects.",
+      "waiting_lead": "A page has opened in your browser. Check that it shows this code, then confirm.",
+      "reopen": "Reopen the page",
+      "cancel": "Cancel",
+      "copy_lead": "Your browser didn't open. Open this address yourself:",
+      "copy": "Copy",
+      "copied": "Copied",
+      "in_lead": "<b>Signed in: {who}.</b>",
+      "in_hint": "Your points are on your account.",
+      "sign_out": "Sign out",
+      "linked": "Account connected",
+      "confirming": "Account: to confirm in your browser",
+      "none": "No account connected"
+    },
+    "share": {
+      "lead": "What DCP shows you in game, what you share, what it keeps for you alone. Sorted by family, like the tools on the site. The “?” says what each line does."
+    },
+    "family": {
+      "hdv": {
+        "name": "Marketplace",
+        "says": "buying and selling"
+      },
+      "serveurs": {
+        "name": "Servers",
+        "says": "the game, server by server"
+      },
+      "combats": {
+        "name": "Fights",
+        "says": "to watch again, to beat"
+      },
+      "metiers": {
+        "name": "Professions",
+        "says": "smithmagic"
+      }
+    },
+    "kind": {
+      "game": {
+        "mark": "in game",
+        "label": "In game",
+        "said": [
+          "A DCP window placed <b>over the game</b>, discreet, like Discord's.",
+          "To know where to place itself, DCP recognises the Marketplace and workshop windows on screen (pixel recognition). To know which item you're looking at, it relies on the passive listening already in place.",
+          "<b>No change to the client</b>: no game file is touched, nothing is sent to the game."
+        ]
+      },
+      "shared": {
+        "label": "Earns points",
+        "said": [
+          "What you share helps every player on the site. When it brings something new, you earn points: <b>10 points = 1 real-time pass</b> on the site."
+        ]
+      },
+      "own": {
+        "label": "For you alone",
+        "said": [
+          "It goes to your account, and only you see it. Nothing from it goes into the shared prices, and it doesn't earn points."
+        ]
+      }
+    },
+    "more": {
+      "what": "What it does",
+      "label": "{ask}: {title}"
+    },
+    "feature": {
+      "overlay_market": {
+        "title": "Prices over your Marketplace",
+        "what": "Other players' prices, on the item you're looking at.",
+        "why": [
+          "You open an item at the Marketplace: a bar shows above the window. The cheapest right now, the price of good rolls and great rolls, sales per day.",
+          "The bar is in a window of its own, over the game. The game isn't modified.",
+          "To show it, the app asks the site its questions with your account's access: what the open item is worth, which prices to pick up in the open list, what your copies are worth, how your listings are doing. The site answers and keeps none of it."
+        ]
+      },
+      "share_market": {
+        "title": "The prices I see at the Marketplace",
+        "what": "They update the site for other players.",
+        "why": [
+          "When you open an item, a category or a market price history, the app shares what your game has just received: prices, rolls, sales, and for a pet or a mount its level and experience. When that brings something new, you earn points.",
+          "Never sent along with the prices: your chat, your character's name, your login details.",
+          "Switched off: you no longer share anything from the Marketplace and you no longer earn points with it."
+        ]
+      },
+      "tools": {
+        "title": "My trades",
+        "what": "Four tools to follow your purchases and your sales on the site. What they log goes to your account, for you alone."
+      },
+      "share_background": {
+        "title": "Background collection",
+        "what": "The characters your game runs into, to count players. 5 points per hour played.",
+        "why": [
+          "While you play, your game receives the characters present on your map. The app keeps their level and class: that's what lets the site say how many players a server has, which classes, which levels.",
+          "What goes out, every 10 minutes: your server, your minutes of play, and for each character seen its level, its class and a code that avoids counting it twice. Never its name, its guild, or what it says.",
+          "In return: 5 points per hour played, with no daily limit. Minutes add up from one session to the next.",
+          "Switched off: nothing is logged, nothing goes out, and you no longer earn these points."
+        ]
+      },
+      "share_fights": {
+        "title": "My fights",
+        "what": "Every finished fight lands on your account, where you can watch it again. Private until you share it.",
+        "why": [
+          "During a fight, the app keeps what your game receives of it: its map, the fighters (name, class, level, appearance), the movements, the spells, the damage, the result. Once the fight is over, it goes to your account. You watch it again on the site, in “My fights”.",
+          "The fight's messages go out whole, just as your game received them: they also carry the number the game gives each fighter and their fight characteristics. The game server you play on goes with the fight.",
+          "It arrives privately: only you can see it. The site keeps your last 10. Keeping, naming, sharing: you do all that on the site.",
+          "The names of the other players in your fights go out with the fight. If you share it, you choose on the site whether those names are shown.",
+          "A dungeon arrives in one piece, with its time. For that, in dungeons only, the app also keeps the rooms you go through, the map you enter from, the one you leave by, and the game server's time at each. Outside dungeons, your movements aren't kept.",
+          "Never sent: your chat, and what happens outside your fights.",
+          "Right after a game update, its messages change names and the site doesn't know them yet. The app then recognises a fight by the shape of its first and last message, and keeps on your PC everything your game receives in between. Only what your game receives solely during fights leaves, plus the movements and the fighters' placement: not your chat, not what also happens outside fights, not what you win at the end. The site learns the new names from these first fights, and your fight shows in “My fights” as soon as it can read it. Right after the app starts, this sorting waits until it has heard 300 messages outside a fight, usually a few minutes of play: the fight waits whole on your PC, and only goes out once sorted.",
+          "Two limits: if you close the app in the middle of a dungeon, the fights already done in that dungeon are lost; and what can't go out right away waits on your PC (20 at most) until the app reaches the site.",
+          "Switched off: nothing from your fights is kept or sent, and what was waiting to go out is dropped."
+        ]
+      },
+      "overlay_forge": {
+        "title": "Each rune's %",
+        "what": "In smithmagic, the chance of each rune passing, before you click.",
+        "why": [
+          "Under each rune, its chance of passing, recalculated after every rune. Green means it passes well, orange is so-so, red is risky.",
+          "It's a beta: on low-level items, the % are still approximate."
+        ]
+      },
+      "share_forge": {
+        "title": "My smithmagic results",
+        "what": "So the % are right for everyone.",
+        "why": [
+          "For each rune you apply: the item, the rune, whether it passed, what the item lost. Tied to your account for your points, never displayed with your address.",
+          "Your history also stays on your PC, without going out: your last 20,000 runes."
+        ]
+      },
+      "autostart": {
+        "title": "Start with Windows",
+        "what": "It waits next to the clock. As long as Dofus is closed, it keeps nothing."
+      },
+      "auto_update": {
+        "title": "Automatic updates",
+        "what": "Installed at startup, never in the middle of a session.",
+        "why": [
+          "Each time it starts, the app checks whether there's a new version. If there is, it downloads it, closes and restarts up to date, before doing anything else. It takes less than a minute.",
+          "After that it checks every hour. If Dofus is closed, it updates the same way. If you're playing, nothing restarts: a banner at the top of Home lets you know, and the update happens at the next startup or when you click.",
+          "Switched off: the banner lets you know, and you're the one who clicks. A required update stays required."
+        ]
+      }
+    },
+    "tools": {
+      "lead": "Four tools for you alone, on the site, in “My trades” (beta). Each one needs DCP to listen to a bit more of your game: the “?” says what.",
+      "route": "What your tools log is kept on your PC, 5,000 entries at most (the oldest deleted first). With an account connected, it goes to your account shortly after, then is deleted from your PC; with no account, it waits on your PC. On the site, only you see it, in “My trades”, and you can delete it there. Every send is in the log, marked “for you”.",
+      "same_passive": "Same passive listening: nothing is sent to the game, nothing in it is changed.",
+      "same_own": "For you alone: nothing from it goes into the shared prices, and it doesn't earn points.",
+      "same_off": "Switched off, nothing more is logged, and what the tool still held on your PC is deleted. What's already on your account stays there until you delete it on the site.",
+      "ask": "What it listens to in addition",
+      "needs_label": "Also listened to, for this tool",
+      "later_label": "Not listened to yet",
+      "on": {
+        "one": "{n} switched on",
+        "other": "{n} switched on"
+      },
+      "none": "None switched on",
+      "follow_trade": {
+        "title": "Flipping",
+        "what": "What you buy, what you resell, your margin on each item.",
+        "needs": [
+          "your Marketplace purchases",
+          "your listings, and the sales you cash in while you play",
+          "the amount of the sales made while you were away",
+          "your bank when you open it, and your inventory, to know what you have left"
+        ],
+        "later": [
+          "which item sold while you were away: the game only gives the amount",
+          "your sales history"
+        ]
+      },
+      "follow_forge": {
+        "title": "Smithmagic tracking",
+        "what": "What each item cost you in runes, and what it brought you.",
+        "needs": [
+          "every rune you apply and its result",
+          "your Marketplace purchases, runes included",
+          "the sales you cash in while you play",
+          "the amount of the sales made while you were away"
+        ],
+        "later": [
+          "which of your copies was sold: the game only says the item"
+        ]
+      },
+      "follow_profit": {
+        "title": "Profits",
+        "what": "Your kamas day after day, and where they come from.",
+        "needs": [
+          "your total kamas, when you log in and when you open the Marketplace or your bank",
+          "your Marketplace purchases",
+          "your listings, and the sales you cash in while you play",
+          "the amount of the sales made while you were away"
+        ],
+        "later": []
+      },
+      "follow_log": {
+        "title": "The feed",
+        "what": "The log of your transactions, spending and income, without you having to fill it in.",
+        "needs": [],
+        "later": [],
+        "note": "Nothing more. It sorts what your other tools have already logged."
+      }
+    },
+    "does": {
+      "passive": "Passive: nothing is sent to the game, nothing in it is changed.",
+      "never": "Never kept: chat, trades, login details. Outside your fights and dungeons: neither your movements nor other players' names.",
+      "first": "Until this setup is finished or skipped, nothing from your game is kept and nothing goes out."
+    },
+    "sent": {
+      "title": "What has left your PC",
+      "lead": "Line by line, the moment it goes out. The last 200 here; the file keeps 30 to 60 days, then forgets the oldest.",
+      "all": "All",
+      "own": "For you",
+      "shared": "Shared",
+      "question": "Questions",
+      "list_label": "What has gone out, most recent at the top",
+      "question_tag": "question",
+      "file": "Open the file",
+      "file_earlier": "The previous file",
+      "none": {
+        "all": "Nothing has gone out yet. Open an item at the Marketplace to see the first line.",
+        "shared": "Nothing shared in the latest lines.",
+        "own": "Nothing for you alone in the latest lines.",
+        "question": "No question to the site in the latest lines."
+      },
+      "none_family": "Nothing of this kind for {family} in the latest lines.",
+      "only_family": "{family} only. Remove this filter"
+    },
+    "soft": {
+      "title": "The app",
+      "account": "My account",
+      "account_none_what": "This is done from Home.",
+      "account_goto": "Go to Home",
+      "listening": "Listening",
+      "see_what": "The exact list, depending on what you've switched on.",
+      "remove": "Remove listening",
+      "remove_what": "Windows asks for your permission.",
+      "remove_go": "Remove",
+      "startup": "Startup and updates",
+      "about": "A players' project, not affiliated with Ankama.",
+      "source": "The source code is available on",
+      "journal_code": "The log of what goes out is written by"
+    },
+    "language": {
+      "heading": "Language",
+      "title": "App language",
+      "what": "By default, Windows' language. Links to the site open in this language too.",
+      "system": "Windows' language ({name})"
+    },
+    "reader": {
+      "title": "What is listened to",
+      "allow_title": "Allow passive listening",
+      "lead": "DCP passively listens to your PC's network traffic. It only keeps a few specific Dofus messages, those in this list. Everything else is ignored.",
+      "outdated_lead": "The part of DCP that listens has changed version: Windows is asking for your permission again. What is listened to doesn't change.",
+      "later_welcoming": "Nothing in this list is listened to until setup is finished.",
+      "later_unallowed": "Nothing in this list is listened to until listening is allowed.",
+      "state_off": "switched off: ignored",
+      "state_later": "not yet",
+      "state_on": "listened to"
+    },
+    "welcome": {
+      "back": "Previous step",
+      "skip": "Skip setup",
+      "step": "Step {n} of {of}",
+      "s1_title": "DCP <em>listens</em> to your game. It doesn't touch it.",
+      "unread": "Your settings couldn't be read back on this PC. We're setting them up again here, and nothing is listened to until then. The old file is kept alongside, untouched.",
+      "s1_lead": "DCP passively listens to your PC's network traffic. It only keeps a few specific Dofus messages, depending on what you switch on. Everything else is ignored.",
+      "see": "See the exact list of what is listened to",
+      "allowed": "Listening is already allowed on this PC.",
+      "answer_windows": "Answer Windows' request, then come back here.",
+      "s2_title": "Connect your DCP <em>account</em>",
+      "s2_lead": "This happens on the site, in your browser. The app never sees your password: it receives an access of its own for this device.",
+      "s2_points": "Your points and your real-time passes are on your account.",
+      "s2_fights": "Your fights land there privately: only you see them.",
+      "confirming": "The app is waiting for your confirmation on the site. This window can stay open.",
+      "no_account": "No account, or not now? You can also do it later, from Home.",
+      "s3_title": "Choose what's <em>switched on</em>",
+      "s3_lead": "Everything starts switched on. Switch off what you don't want: the “?” says what each line does.",
+      "done": "Finish",
+      "after_last": "Nothing is set in stone: these lines are found under <b>“{screen}”</b>, and starting with Windows under <b>“{soft}”</b>.",
+      "after": "<b>“{skip}”</b> keeps the step 3 settings as they are (by default: everything switched on). Everything can be changed afterwards in <b>“{screen}”</b>."
+    }
+  },
+  "overlay": {
+    "kamas": "{n} K",
+    "million": "{n} M",
+    "billion": "{n} B",
+    "percent": "{n}%",
+    "cheapest": "Cheapest",
+    "listings": "Listings",
+    "points_tip": "Your points. You earn them when a price you see is used by others.",
+    "remainder": "Sink",
+    "chances": "Success % under each rune",
+    "rune_tip": "Your result is shared to correct the %.",
+    "per_rune": "per rune",
+    "tier": {
+      "brut": "Raw roll",
+      "bon": "Good roll",
+      "beau": "Great roll"
+    },
+    "tier_from": "{tier} from",
+    "lot": "{price} for {n}",
+    "nothing": "none for sale",
+    "sold": "Sold",
+    "per_day": "{n} / day",
+    "your_listing": "Your listing {prices}",
+    "your_listings": "Your listings ({n})",
+    "as_good_from": "as good from {price} elsewhere",
+    "nothing_cheaper": "nothing as good cheaper",
+    "yours_worth": "Yours is worth",
+    "yours": "Yours ({n})",
+    "about": "≈ {value}",
+    "range": "{low} to {high}",
+    "listings_count": "Your listings",
+    "best_price": "At the best price",
+    "cheaper_elsewhere": "Cheaper elsewhere",
+    "never_seen": "Prices never seen",
+    "beaten": "{rival} elsewhere · yours {price} · seen {ago}",
+    "and": "and",
+    "more": "{n} more",
+    "just_now": "just now",
+    "hours_ago": "{n} h ago",
+    "days_ago": "{n} d ago",
+    "unheard": "Listening isn't responding. Open DCP.",
+    "unknown_server": "unknown server"
+  }
+}

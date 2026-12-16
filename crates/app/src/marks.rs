@@ -133,8 +133,12 @@ pub struct Marks {
     /// sent: until then its word that something is waiting is out of date.
     read: Arc<Mutex<Read>>,
     /// Level, name and category of every item: the order the game lists them in, and which
-    /// items a list can show at all.
+    /// items a list can show at all. The names are the French game's: the game's windows are
+    /// only recognised on screen in French (see `locator`), so the list follows that order.
     order: Arc<RwLock<HashMap<u64, (u32, String, u32)>>>,
+    /// The items' names in the language the application speaks, when it is not French: what the
+    /// player reads in the window. Ordering never uses them.
+    names: Arc<RwLock<HashMap<u64, String>>>,
 }
 
 /// How long the player's own readings overrule the service's word. The quickest rhythm the
@@ -235,8 +239,17 @@ impl Marks {
         *self.order.write().expect("order") = order;
     }
 
-    /// What a kind of item is called, once the list of items is known.
+    /// The items' names in the language the application speaks; none when it is French.
+    pub fn learn_names(&self, names: HashMap<u64, String>) {
+        *self.names.write().expect("names") = names;
+    }
+
+    /// What a kind of item is called, once the list of items is known: in the language the
+    /// application speaks when its names are known, in French otherwise.
     pub fn name(&self, item: u64) -> Option<String> {
+        if let Some(name) = self.names.read().expect("names").get(&item) {
+            return Some(name.clone());
+        }
         self.order.read().expect("order").get(&item).map(|(_, name, _)| name.clone())
     }
 

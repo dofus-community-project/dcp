@@ -17,6 +17,8 @@ use crate::workshop::{Template, Workshop};
 #[derive(Debug, Clone, Serialize)]
 struct Tier {
     label: String,
+    /// Which tier it is (`brut`, `bon`, `beau`): the overlay names it in the player's language.
+    key: Option<String>,
     from: u64,
 }
 
@@ -109,6 +111,7 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
             marks.learn_order(items.iter().filter_map(|(item, entry)| Some((item.parse().ok()?, (entry[0].as_u64()? as u32, entry[1].as_str()?.to_owned(), entry[2].as_u64().unwrap_or(0) as u32)))).collect());
             true
         });
+        names(base.clone(), marks.clone());
         let post = |address: &str, asked: &str, token: &str| post(&agent, &settings, address, asked, token);
         for lookup in queue {
             // The player has no listing left: nothing to ask, the overlay is told at once.
@@ -150,7 +153,8 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
                 Lookup::Standing { server, listings } => {
                     let asked = serde_json::json!({ "listings": listings }).to_string();
                     journal.asked(Question::Listings, *server, listings.len() as u64, asked.len());
-                    let answer = post(&format!("{base}/v1/servers/{server}/standing"), &asked, &chosen.token);
+                    // The names of the listings the overlay shows, in the player's language.
+                    let answer = post(&format!("{base}/v1/servers/{server}/standing{}", in_language()), &asked, &chosen.token);
                     let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0.0, |d| d.as_secs_f64());
                     if let Some(standing) = answer.as_ref().and_then(|answer| crate::selling::Standing::from_answer(answer, now)) {
                         crate::debug::tell(&app, "selling", &standing);
@@ -202,6 +206,54 @@ pub fn start(app: AppHandle, base: String, workshop: Arc<Mutex<Workshop>>, marks
     requests
 }
 
+/// What asks the service for names in the language the application speaks (`?lang=en`); nothing
+/// in French, which the service speaks by default.
+fn in_language() -> String {
+    let lang = crate::i18n::current();
+    if lang == crate::i18n::SOURCE { String::new() } else { format!("?lang={lang}") }
+}
+
+/// The items' names in the language the application speaks, for the window to show: asked of the
+/// service in that language and kept beside the French list (`items.{code}.json`), replaced when
+/// the service has something new. The French list stays the one the game's order is read from
+/// (see `Marks`); in French nothing more is asked.
+pub fn names(base: String, marks: Marks) {
+    let lang = crate::i18n::current();
+    if lang == crate::i18n::SOURCE || base.is_empty() {
+        marks.learn_names(HashMap::new());
+        return;
+    }
+    std::thread::spawn(move || {
+        let learn = |text: &str| -> bool {
+            let Some(items) = serde_json::from_str::<serde_json::Value>(text).ok().and_then(|answer| answer["items"].as_object().cloned()) else {
+                return false;
+            };
+            let names: HashMap<u64, String> = items.iter().filter_map(|(item, entry)| Some((item.parse().ok()?, entry[1].as_str()?.to_owned()))).collect();
+            // The player may have chosen another language in the meantime.
+            if names.is_empty() || crate::i18n::current() != lang {
+                return false;
+            }
+            marks.learn_names(names);
+            true
+        };
+        let file = crate::settings::folder().map(|folder| folder.join(format!("items.{lang}.json")));
+        let before = file.as_ref().and_then(|file| std::fs::read_to_string(file).ok());
+        if let Some(text) = &before {
+            learn(text);
+        }
+        let agent = ureq::AgentBuilder::new().timeout(Duration::from_secs(30)).user_agent(crate::AGENT).build();
+        let address = format!("{}/v1/items/order?lang={lang}", base.trim_end_matches('/'));
+        let Some(text) = agent.get(&address).call().ok().and_then(|reply| reply.into_string().ok()) else {
+            return;
+        };
+        if before.as_deref() != Some(text.as_str()) && learn(&text) {
+            if let Some(file) = file {
+                let _ = std::fs::write(file, text);
+            }
+        }
+    });
+}
+
 /// Asks the service a question about what the player does (their listings, their own items, the
 /// list they have open), with their access, as the description of an item is asked: the
 /// service answers players who share, and knows who asks. An access it refuses signs this
@@ -222,7 +274,7 @@ fn worth(item: u64, sheet: &serde_json::Value) -> Option<Worth> {
         .map(|tiers| {
             tiers
                 .iter()
-                .filter_map(|tier| Some(Tier { label: tier["label"].as_str()?.to_owned(), from: tier["from"].as_u64()? }))
+                .filter_map(|tier| Some(Tier { label: tier["label"].as_str()?.to_owned(), key: tier["key"].as_str().map(str::to_owned), from: tier["from"].as_u64()? }))
                 .collect()
         })
         .unwrap_or_default();

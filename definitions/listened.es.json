@@ -1,0 +1,167 @@
+{
+ "about": "Everything the application listens to, and nothing else. A message of definitions/messages.json that is not named here fails the tests, and so does a line that the window (crates/app/ui/main.html) or the README does not show word for word. Adding or changing what is listened to starts here. The messages of a fight are the one family that definitions/messages.json does not describe: their type names change at each update of the game, so the site lists them (the `fights` of /v1/software) and crates/app/src/fights.rs keeps those and no other. Just after an update of the game, until the site has learnt the new names, a fight is recognised by its shape and only what crates/app/src/shapes.rs lets through leaves.",
+ "groups": [
+  {
+   "id": "market",
+   "title": "Para el mercadillo",
+   "switches": [
+    "overlay_market",
+    "share_market"
+   ],
+   "lines": [
+    {
+     "text": "los anuncios de un objeto que abres: precios y tiradas",
+     "messages": [
+      "item_offers",
+      "market_request"
+     ]
+    },
+    {
+     "text": "el nivel y la experiencia de una mascota o una montura, con su anuncio",
+     "messages": []
+    },
+    {
+     "text": "su historial de ventas, la lista de una categoría",
+     "messages": [
+      "sales_history",
+      "category_items"
+     ]
+    },
+    {
+     "text": "los precios medios del día",
+     "messages": [
+      "average_prices"
+     ]
+    },
+    {
+     "text": "tus anuncios y tus objetos, para comparar los tuyos",
+     "messages": [
+      "own_listings",
+      "listing_added",
+      "listing_changed",
+      "listing_removed",
+      "inventory",
+      "character_chosen"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "forge",
+   "title": "Para la forjamagia",
+   "switches": [
+    "overlay_forge",
+    "share_forge"
+   ],
+   "lines": [
+    {
+     "text": "el objeto puesto en el taller",
+     "messages": [
+      "workshop_placed"
+     ]
+    },
+    {
+     "text": "el resultado de cada runa",
+     "messages": [
+      "forge_result"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "background",
+   "title": "Para la recopilación en segundo plano",
+   "switches": [
+    "share_background"
+   ],
+   "lines": [
+    {
+     "text": "los personajes presentes en tu mapa: su nivel y su apariencia, que dice su clase",
+     "messages": [
+      "character_seen",
+      "map_actors"
+     ]
+    },
+    {
+     "text": "el hecho de que tu juego esté abierto, minuto a minuto",
+     "messages": []
+    }
+   ]
+  },
+  {
+   "id": "fights",
+   "title": "Para tus combates",
+   "switches": [
+    "share_fights"
+   ],
+   "lines": [
+    {
+     "text": "durante un combate: su mapa, los combatientes (nombre, clase, nivel, apariencia), los desplazamientos, los hechizos, el daño, el resultado",
+     "messages": []
+    },
+    {
+     "text": "en mazmorra: las salas recorridas, el mapa por el que entras, aquel por el que sales, y la hora del servidor de juego en cada uno",
+     "messages": []
+    },
+    {
+     "text": "fuera de mazmorra: el mapa al que acabas de llegar, olvidado en cuanto llegas al siguiente si no es una mazmorra",
+     "messages": []
+    },
+    {
+     "text": "estos mensajes se guardan enteros: también llevan el número que el juego da a cada combatiente y sus características de combate",
+     "messages": []
+    },
+    {
+     "text": "después de una actualización del juego, mientras el sitio aprende sus nuevos nombres: combates y salas de mazmorra reconocidos por su forma; de un combate solo sale lo que tu juego recibe únicamente en combate",
+     "messages": []
+    },
+    {
+     "text": "el servidor de juego en el que juegas, enviado con el combate",
+     "messages": []
+    }
+   ]
+  },
+  {
+   "id": "tools",
+   "title": "Para tus herramientas",
+   "switches": [
+    "follow_trade",
+    "follow_forge",
+    "follow_profit"
+   ],
+   "lines": [
+    {
+     "text": "tus compras en el mercadillo, las ventas que cobras mientras juegas, y el importe de las hechas en tu ausencia",
+     "messages": [
+      "purchase_notice",
+      "sale_notice",
+      "offline_sales"
+     ]
+    },
+    {
+     "text": "tu total de kamas, solo para la herramienta Ganancias",
+     "messages": [
+      "character_sheet"
+     ]
+    }
+   ]
+  },
+  {
+   "id": "always",
+   "title": "Siempre",
+   "switches": [],
+   "lines": [
+    {
+     "text": "el servidor de juego que eliges",
+     "messages": [
+      "server_choice",
+      "server_address"
+     ]
+    }
+   ]
+  }
+ ],
+ "recognised_but_ignored": [
+  "crush_result"
+ ]
+}

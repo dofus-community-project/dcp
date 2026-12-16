@@ -1,0 +1,529 @@
+{
+  "language": {
+    "name": "Português (Brasil)",
+    "intl": "pt-BR",
+    "site": "pt-br/vincular"
+  },
+  "number": {
+    "group": ".",
+    "grouping_from": 1000,
+    "million": "{n} mi",
+    "billion": "{n} bi"
+  },
+  "common": {
+    "beta": "beta",
+    "own": "para você",
+    "later": "Mais tarde",
+    "continue": "Continuar",
+    "back": "Voltar"
+  },
+  "tray": {
+    "open": "Abrir a janela",
+    "quit": "Sair",
+    "welcoming": "DCP: falta terminar a configuração, nada é escutado",
+    "outdated": "DCP: escuta a atualizar",
+    "unallowed": "DCP: escuta ainda não autorizada",
+    "playing": "DCP: escutando o seu jogo",
+    "waiting": "DCP: esperando o jogo"
+  },
+  "account": {
+    "label": "Programa DCP (Windows)",
+    "expired": "Sua conexão não é mais válida. Entre de novo para continuar compartilhando.",
+    "unreached": "O site do DCP não está respondendo. Confira sua conexão e tente de novo.",
+    "unexpected": "Resposta inesperada do site do DCP. Tente de novo daqui a pouco.",
+    "too_late": "O código expirou. Recomece.",
+    "cancelled": "Conexão cancelada."
+  },
+  "service": {
+    "description": "Escuta passiva dos preços do Dofus para o Dofus Community Project. Somente leitura: nada é enviado nem modificado."
+  },
+  "server": {
+    "unknown": "Servidor não reconhecido",
+    "numbered": "Servidor {n}"
+  },
+  "journal": {
+    "kind": {
+      "lots": "anúncios",
+      "cours": "histórico de vendas",
+      "liste": "lista",
+      "prix": "preços médios",
+      "atelier": "colocado no ateliê",
+      "clic": "resultado de runa",
+      "fond": "coleta em segundo plano: o nível e a classe deles",
+      "heure": "coleta em segundo plano: seu tempo de jogo",
+      "perso-achat": "para suas ferramentas: uma compra no Mercado",
+      "perso-vente": "para suas ferramentas: uma venda recebida",
+      "perso-ventes-absence": "para suas ferramentas: o valor de cada uma",
+      "perso-annonces": "para suas ferramentas: item, preço e rolagem de cada uma",
+      "perso-annonce-posee": "para suas ferramentas: um anúncio colocado à venda",
+      "perso-annonce-changee": "para suas ferramentas: um preço alterado",
+      "perso-annonce-retiree": "para suas ferramentas: um anúncio que saiu",
+      "perso-inventaire": "para suas ferramentas: o que você carrega",
+      "perso-banque": "para suas ferramentas: o que ele contém",
+      "perso-stock": "para suas ferramentas: inventário ou banco",
+      "perso-fiche": "para suas ferramentas: seu total",
+      "perso-atelier": "para suas ferramentas: colocado no ateliê",
+      "perso-rune": "para suas ferramentas: a runa e o resultado dela",
+      "perso-combat": "na sua conta: só você vê",
+      "perso-donjon": "na sua conta, inteiro: só você vê",
+      "perso-attente": "na sua conta: o jogo acabou de ser atualizado, ele vai aparecer assim que o site conhecer a nova versão",
+      "question-valeur": "para o que aparece no jogo: quanto ele vale",
+      "question-lignes": "para o que aparece no jogo: as linhas dele",
+      "question-liste": "para o que aparece no jogo: os preços a ver",
+      "question-cours": "para o que aparece no jogo: o histórico dele",
+      "question-exemplaires": "para o que aparece no jogo: a rolagem dos seus",
+      "question-annonces": "para o que aparece no jogo: item, preço e rolagem",
+      "other": "envio"
+    },
+    "about": {
+      "all_items": "Todos os itens",
+      "met": {
+        "one": "{n} personagem encontrado",
+        "other": "{n} personagens encontrados"
+      },
+      "played": "{n} h de jogo",
+      "category": "Categoria nº {n}",
+      "inventory": "Seu inventário ({n} itens)",
+      "bank": "Seu banco ({n} itens)",
+      "stock": "Um estoque ({n} itens)",
+      "kamas": "Seus kamas",
+      "fight": "Um combate",
+      "dungeon": {
+        "one": "Um calabouço ({n} combate)",
+        "other": "Um calabouço ({n} combates)"
+      },
+      "sold_away": "Vendas na sua ausência ({n})",
+      "listing": "Seu anúncio",
+      "listings": "Seus {n} anúncios",
+      "item": "Item nº {n}",
+      "bench": "Item no ateliê"
+    }
+  },
+  "window": {
+    "header": {
+      "minimize": "Minimizar",
+      "minimize_label": "Minimizar a janela",
+      "close_label": "Fechar a janela",
+      "close": "Fechar a janela. O programa fica perto do relógio e não escuta nada enquanto o Dofus estiver fechado.",
+      "close_welcoming": "Fechar a janela. A configuração continua por terminar: até lá, o DCP não escuta nada e não abre com o Windows."
+    },
+    "tabs": {
+      "label": "Os lugares do programa",
+      "home": "Início",
+      "share": "Ligado",
+      "sent": "Diário",
+      "soft": "Programa"
+    },
+    "screen": "O que está ligado",
+    "home": {
+      "starting": "Iniciando…",
+      "account": "Conta",
+      "today": "Hoje",
+      "points_earned": "pontos ganhos compartilhando",
+      "points_title": "{n} pontos",
+      "access": {
+        "one": "acesso em tempo real no site",
+        "other": "acessos em tempo real no site"
+      },
+      "access_rule": "10 pontos = 1 acesso. No jogo, os preços em cima do seu Mercado são sempre em tempo real.",
+      "off": {
+        "one": "{n} linha desligada",
+        "other": "{n} linhas desligadas"
+      },
+      "servers": "{n} servidores",
+      "state": {
+        "outdated": "Escuta a atualizar",
+        "unallowed": "Escuta ainda não autorizada",
+        "playing": "Escutando o seu jogo",
+        "waiting": "Esperando o jogo"
+      },
+      "detail": {
+        "outdated": "O Windows vai pedir sua permissão de novo.",
+        "unallowed": "Sem ela, o programa não ouve nada do seu jogo.",
+        "unknown_server": "Servidor não reconhecido: nada sai.",
+        "waiting": "Abra o Dofus, o programa vai ver."
+      }
+    },
+    "today": {
+      "see": "Ver essas linhas no diário",
+      "nothing": "Nada saiu ainda hoje.",
+      "no_account": "Sem conta conectada, nada sai.",
+      "no_listening": "Sem a escuta, o programa não ouve nada do seu jogo.",
+      "open_one": "Abra um item no Mercado, e sai sozinho.",
+      "prices": {
+        "one": "{n} registro de preço",
+        "other": "{n} registros de preços"
+      },
+      "notes": {
+        "one": "{n} registro para suas ferramentas",
+        "other": "{n} registros para suas ferramentas"
+      },
+      "met": {
+        "one": "{n} encontro com personagem",
+        "other": "{n} encontros com personagens"
+      },
+      "fights": {
+        "one": "{n} combate",
+        "other": "{n} combates"
+      },
+      "dungeons": {
+        "one": "{n} calabouço",
+        "other": "{n} calabouços"
+      },
+      "runes": {
+        "one": "{n} resultado de runa",
+        "other": "{n} resultados de runa"
+      }
+    },
+    "update": {
+      "new": "Nova versão {version}",
+      "go": "Atualizar",
+      "note": "O programa fecha e abre de novo, atualizado. Seu jogo não é tocado.",
+      "downloading": "Baixando…",
+      "retry": "Tentar de novo",
+      "failed": "A atualização não pôde ser baixada. Tente de novo daqui a pouco."
+    },
+    "opening": {
+      "checking": "Buscando atualização…",
+      "ok": "Atualizado",
+      "installing": "Atualizando para a versão {version}",
+      "restart": "O programa reabre sozinho em um instante."
+    },
+    "must": {
+      "title": "Atualização obrigatória",
+      "lead": "O site não aceita mais esta versão: o que você compartilha não é mais recebido e não dá mais pontos. A atualização leva menos de um minuto.",
+      "go": "Atualizar agora"
+    },
+    "listening": {
+      "allow": "Autorizar a escuta",
+      "update": "Atualizar a escuta",
+      "asked": "O Windows pede sua permissão uma vez.",
+      "see": "Ver o que é escutado"
+    },
+    "account": {
+      "out_lead": "<b>Conecte sua conta para compartilhar.</b> Sem conta, nada sai do seu PC: você não ganha pontos, e os preços em cima do seu Mercado não aparecem.",
+      "sign_in": "Entrar",
+      "out_hint": "Isso abre o site do DCP no seu navegador. Você confirma lá, e o programa se conecta.",
+      "waiting_lead": "Uma página abriu no seu navegador. Confira se ela mostra este código, depois confirme.",
+      "reopen": "Reabrir a página",
+      "cancel": "Cancelar",
+      "copy_lead": "Seu navegador não abriu. Abra este endereço você mesmo:",
+      "copy": "Copiar",
+      "copied": "Copiado",
+      "in_lead": "<b>Conectado: {who}.</b>",
+      "in_hint": "Seus pontos estão na sua conta.",
+      "sign_out": "Sair",
+      "linked": "Conta conectada",
+      "confirming": "Conta: falta confirmar no seu navegador",
+      "none": "Nenhuma conta conectada"
+    },
+    "share": {
+      "lead": "O que o DCP mostra no seu jogo, o que você compartilha, o que ele guarda só para você. Organizado por família, como as ferramentas do site. O “?” diz o que cada linha faz."
+    },
+    "family": {
+      "hdv": {
+        "name": "Mercado",
+        "says": "compras e vendas"
+      },
+      "serveurs": {
+        "name": "Servidores",
+        "says": "o jogo, servidor por servidor"
+      },
+      "combats": {
+        "name": "Combates",
+        "says": "para rever e superar"
+      },
+      "metiers": {
+        "name": "Profissões",
+        "says": "a forjamagia"
+      }
+    },
+    "kind": {
+      "game": {
+        "mark": "no jogo",
+        "label": "No jogo",
+        "said": [
+          "Uma janela do DCP posta <b>por cima do jogo</b>, discreta, no estilo do Discord.",
+          "Para saber onde se posicionar, o DCP reconhece na tela as janelas do Mercado e do ateliê (reconhecimento de pixels). Para saber que item você está olhando, ele se apoia na escuta passiva que já existe.",
+          "<b>Nenhuma modificação do cliente</b>: nenhum arquivo do jogo é tocado, nada é enviado ao jogo."
+        ]
+      },
+      "shared": {
+        "label": "Dá pontos",
+        "said": [
+          "O que você compartilha serve a todos os jogadores do site. Quando traz algo novo, você ganha pontos: <b>10 pontos = 1 acesso</b> em tempo real no site."
+        ]
+      },
+      "own": {
+        "label": "Só para você",
+        "said": [
+          "Vai para a sua conta, e só você vê. Nada disso entra nos preços compartilhados, e não dá pontos."
+        ]
+      }
+    },
+    "more": {
+      "what": "O que isso faz",
+      "label": "{ask}: {title}"
+    },
+    "feature": {
+      "overlay_market": {
+        "title": "Os preços em cima do seu Mercado",
+        "what": "Os preços dos outros jogadores, no item que você está olhando.",
+        "why": [
+          "Você abre um item no Mercado: uma barra aparece em cima da janela. O mais barato do momento, o preço das boas e das ótimas rolagens, as vendas por dia.",
+          "A barra fica numa janela à parte, por cima do jogo. O jogo não é modificado.",
+          "Para mostrá-la, o programa faz suas perguntas ao site com o acesso da sua conta: quanto vale o item aberto, quais preços devem ser registrados na lista aberta, quanto valem seus exemplares, como estão seus anúncios. O site responde e não guarda nada disso."
+        ]
+      },
+      "share_market": {
+        "title": "Os preços que eu vejo no Mercado",
+        "what": "Eles atualizam o site para os outros jogadores.",
+        "why": [
+          "Quando você abre um item, uma categoria ou um histórico de vendas, o programa compartilha o que seu jogo acabou de receber: preços, rolagens, vendas, e para uma mascote ou uma montaria o nível e a experiência. Quando traz algo novo, você ganha pontos.",
+          "Junto com os preços nunca saem: seu chat, o nome do seu personagem, seus dados de login.",
+          "Desligado: você não compartilha mais nada do Mercado e não ganha mais pontos com isso."
+        ]
+      },
+      "tools": {
+        "title": "Meu comércio",
+        "what": "Quatro ferramentas para acompanhar suas compras e vendas no site. O que elas anotam vai para a sua conta, só para você."
+      },
+      "share_background": {
+        "title": "A coleta em segundo plano",
+        "what": "Os personagens que seu jogo cruza, para contar os jogadores. 5 pontos por hora de jogo.",
+        "why": [
+          "Enquanto você joga, seu jogo recebe os personagens presentes no seu mapa. O programa guarda o nível e a classe deles: é isso que permite ao site dizer quantos jogadores um servidor tem, de quais classes, de quais níveis.",
+          "O que sai, a cada 10 minutos: seu servidor, seus minutos de jogo, e para cada personagem encontrado o nível, a classe e um código que evita contá-lo duas vezes. Nunca o nome, a guilda, nem o que ele diz.",
+          "Em troca: 5 pontos por hora de jogo, sem limite por dia. Os minutos se somam de uma sessão para outra.",
+          "Desligado: nada é anotado, nada sai, e você não ganha mais esses pontos."
+        ]
+      },
+      "share_fights": {
+        "title": "Meus combates",
+        "what": "Cada combate terminado chega na sua conta, onde você o revê. Privado enquanto você não compartilhar.",
+        "why": [
+          "Durante um combate, o programa guarda o que seu jogo recebe dele: o mapa, os combatentes (nome, classe, nível, aparência), os deslocamentos, os feitiços, o dano, o resultado. Quando o combate termina, ele vai para a sua conta. Você o revê no site, em “Meus combates”.",
+          "As mensagens do combate saem inteiras, do jeito que seu jogo as recebeu: elas trazem também o número que o jogo dá a cada combatente e as características de combate dele. O servidor do jogo em que você joga vai junto com o combate.",
+          "Ele chega no privado: só você vê. O site guarda os seus 10 últimos. Guardar, dar nome, compartilhar: tudo isso se faz no site.",
+          "O nome dos outros jogadores dos seus combates vai junto com o combate. Se você compartilhar, escolhe no site se esses nomes aparecem.",
+          "Um calabouço chega inteiro, com o tempo dele. Para isso, só em calabouço, o programa guarda também as salas atravessadas, o mapa por onde você entra, o mapa por onde você sai, e a hora do servidor do jogo em cada uma. Fora de calabouço, seus deslocamentos não são guardados.",
+          "Nunca saem: seu chat, e o que acontece fora dos seus combates.",
+          "Logo depois de uma atualização do jogo, as mensagens dele mudam de nome e o site ainda não as conhece. O programa então reconhece um combate pela forma da primeira e da última mensagem, e guarda no seu PC tudo o que seu jogo recebe entre as duas. Só sai o que seu jogo recebe unicamente em combate, mais os deslocamentos e o posicionamento dos combatentes: nem seu chat, nem o que também acontece fora de combate, nem o que você ganha no fim. O site aprende os novos nomes com esses primeiros combates, e seu combate aparece em “Meus combates” assim que ele souber lê-lo. Logo depois de abrir o programa, essa triagem espera ele ter ouvido 300 mensagens de fora de combate, em geral alguns minutos de jogo: o combate fica esperando inteiro no seu PC, e só sai depois de triado.",
+          "Dois limites: se você fechar o programa no meio de um calabouço, os combates já feitos desse calabouço são perdidos; e o que não pode sair na hora fica esperando no seu PC (20 no máximo) até o programa conseguir falar com o site.",
+          "Desligado: nada dos seus combates é guardado nem enviado, e o que estava esperando para sair é esquecido."
+        ]
+      },
+      "overlay_forge": {
+        "title": "O % de cada runa",
+        "what": "Na forjamagia, a chance de passar de cada runa, antes de clicar.",
+        "why": [
+          "Embaixo de cada runa, a chance dela passar, recalculada depois de cada runa. Verde passa bem, laranja é médio, vermelho é arriscado.",
+          "É um beta: nos itens pequenos, os % ainda são aproximados."
+        ]
+      },
+      "share_forge": {
+        "title": "Meus resultados de forjamagia",
+        "what": "Para que os % fiquem certos para todo mundo.",
+        "why": [
+          "Para cada runa passada: o item, a runa, se ela passou, o que o item perdeu. Ligados à sua conta para os seus pontos, nunca mostrados com o seu endereço.",
+          "Seu histórico também fica no seu PC, sem sair: suas últimas 20.000 runas."
+        ]
+      },
+      "autostart": {
+        "title": "Abrir com o Windows",
+        "what": "Ele fica esperando perto do relógio. Enquanto o Dofus estiver fechado, ele não guarda nada."
+      },
+      "auto_update": {
+        "title": "Atualizações automáticas",
+        "what": "Instaladas na abertura, nunca no meio de uma sessão.",
+        "why": [
+          "A cada abertura, o programa vê se existe uma nova versão. Se existir, ele a baixa, fecha e reabre atualizado, antes de fazer qualquer coisa. Leva menos de um minuto.",
+          "Depois ele confere a cada hora. Se o Dofus estiver fechado, ele se atualiza do mesmo jeito. Se você estiver jogando, nada reinicia: uma faixa no alto do início avisa você, e a atualização acontece na próxima abertura ou quando você clicar.",
+          "Desligado: a faixa avisa você, e é você quem clica. Uma atualização obrigatória continua obrigatória."
+        ]
+      }
+    },
+    "tools": {
+      "lead": "Quatro ferramentas só para você, no site, em “Meu comércio” (beta). Cada uma precisa que o DCP escute um pouco mais do seu jogo: o “?” diz o quê.",
+      "route": "O que suas ferramentas anotam fica guardado no seu PC, 5.000 registros no máximo (os mais antigos apagados primeiro). Com a conta conectada, vai para a sua conta logo depois, e some do seu PC; sem conta, fica esperando no seu PC. No site, só você vê, em “Meu comércio”, e pode apagar por lá. Cada envio está no diário, marcado “para você”.",
+      "same_passive": "A mesma escuta passiva: nada é enviado ao jogo, nada é modificado nele.",
+      "same_own": "Só para você: nada disso entra nos preços compartilhados, e não dá pontos.",
+      "same_off": "Desligada, nada mais é anotado, e o que a ferramenta ainda guardava no seu PC é apagado. O que já está na sua conta fica lá, enquanto você não apagar no site.",
+      "ask": "O que ela escuta a mais",
+      "needs_label": "Escutado a mais, para esta ferramenta",
+      "later_label": "Ainda não escutado",
+      "on": {
+        "one": "{n} ligada",
+        "other": "{n} ligadas"
+      },
+      "none": "Nenhuma ligada",
+      "follow_trade": {
+        "title": "Compra e revenda",
+        "what": "O que você compra, o que você revende, sua margem em cada item.",
+        "needs": [
+          "suas compras no Mercado",
+          "seus anúncios, e suas vendas recebidas enquanto você joga",
+          "o valor das suas vendas feitas na sua ausência",
+          "seu banco quando você o abre, e seu inventário, para saber o que sobrou"
+        ],
+        "later": [
+          "qual item foi vendido na sua ausência: o jogo só dá o valor",
+          "seu histórico de vendas"
+        ]
+      },
+      "follow_forge": {
+        "title": "Acompanhamento de forjamagia",
+        "what": "Quanto cada item te custou em runas, e quanto ele rendeu.",
+        "needs": [
+          "cada runa que você passa e o resultado dela",
+          "suas compras no Mercado, incluindo suas runas",
+          "suas vendas recebidas enquanto você joga",
+          "o valor das suas vendas feitas na sua ausência"
+        ],
+        "later": [
+          "qual dos seus exemplares foi vendido: o jogo só diz o item"
+        ]
+      },
+      "follow_profit": {
+        "title": "Lucros",
+        "what": "Seus kamas dia após dia, e de onde eles vêm.",
+        "needs": [
+          "seu total de kamas, na conexão e quando você abre o Mercado ou o banco",
+          "suas compras no Mercado",
+          "seus anúncios, e suas vendas recebidas enquanto você joga",
+          "o valor das suas vendas feitas na sua ausência"
+        ],
+        "later": []
+      },
+      "follow_log": {
+        "title": "O histórico",
+        "what": "O diário das suas operações, gastos e ganhos, sem você precisar preencher.",
+        "needs": [],
+        "later": [],
+        "note": "Nada a mais. Ele organiza o que suas outras ferramentas já anotaram."
+      }
+    },
+    "does": {
+      "passive": "Passiva: nada é enviado ao jogo, nada é modificado nele.",
+      "never": "Nunca guardado: chat, trocas, dados de login. Fora dos seus combates e dos seus calabouços: nem seus deslocamentos, nem o nome dos outros jogadores.",
+      "first": "Enquanto esta configuração não for terminada ou pulada, nada do seu jogo é guardado e nada sai."
+    },
+    "sent": {
+      "title": "O que saiu do seu PC",
+      "lead": "Linha por linha, na hora em que sai. As 200 últimas aqui; o arquivo guarda de 30 a 60 dias, depois esquece o mais antigo.",
+      "all": "Tudo",
+      "own": "Para você",
+      "shared": "Compartilhado",
+      "question": "Perguntas",
+      "list_label": "O que saiu, o mais recente em cima",
+      "question_tag": "pergunta",
+      "file": "Abrir o arquivo",
+      "file_earlier": "O arquivo anterior",
+      "none": {
+        "all": "Nada saiu ainda. Abra um item no Mercado para ver a primeira linha.",
+        "shared": "Nada compartilhado nas últimas linhas.",
+        "own": "Nada só para você nas últimas linhas.",
+        "question": "Nenhuma pergunta ao site nas últimas linhas."
+      },
+      "none_family": "Nada desse tipo para {family} nas últimas linhas.",
+      "only_family": "Só {family}. Tirar esse filtro"
+    },
+    "soft": {
+      "title": "O programa",
+      "account": "Minha conta",
+      "account_none_what": "Isso se faz pelo início.",
+      "account_goto": "Ir para o início",
+      "listening": "A escuta",
+      "see_what": "A lista exata, conforme o que você ligou.",
+      "remove": "Retirar a escuta",
+      "remove_what": "O Windows pede sua permissão.",
+      "remove_go": "Retirar",
+      "startup": "Abertura e atualizações",
+      "about": "Projeto de jogadores, sem vínculo com a Ankama.",
+      "source": "O código-fonte está disponível em",
+      "journal_code": "O diário do que sai é escrito por"
+    },
+    "language": {
+      "heading": "Idioma",
+      "title": "Idioma do programa",
+      "what": "Por padrão, o do Windows. Os links para o site também abrem nesse idioma.",
+      "system": "Idioma do Windows ({name})"
+    },
+    "reader": {
+      "title": "O que é escutado",
+      "allow_title": "Autorizar a escuta passiva",
+      "lead": "O DCP faz uma escuta passiva da rede do seu PC. Ele só guarda algumas mensagens precisas do Dofus, as desta lista. O resto é ignorado.",
+      "outdated_lead": "A parte do DCP que escuta mudou de versão: o Windows pede sua permissão de novo. O que é escutado não muda.",
+      "later_welcoming": "Nada desta lista é escutado antes do fim da configuração.",
+      "later_unallowed": "Nada desta lista é escutado enquanto a escuta não for autorizada.",
+      "state_off": "desligado: ignorado",
+      "state_later": "ainda não",
+      "state_on": "escutado"
+    },
+    "welcome": {
+      "back": "Etapa anterior",
+      "skip": "Pular a configuração",
+      "step": "Etapa {n} de {of}",
+      "s1_title": "O DCP <em>escuta</em> o seu jogo. Ele não mexe nele.",
+      "unread": "Suas configurações não puderam ser relidas neste PC. A gente refaz aqui, e nada é escutado até lá. O arquivo antigo fica guardado ao lado, sem ser tocado.",
+      "s1_lead": "O DCP faz uma escuta passiva da rede do seu PC. Ele só guarda algumas mensagens precisas do Dofus, conforme o que você liga. O resto é ignorado.",
+      "see": "Ver a lista exata do que é escutado",
+      "allowed": "A escuta já está autorizada neste PC.",
+      "answer_windows": "Responda ao pedido do Windows, depois volte aqui.",
+      "s2_title": "Conecte sua <em>conta</em> DCP",
+      "s2_lead": "Isso acontece no site, no seu navegador. O programa nunca vê sua senha: ele recebe um acesso próprio deste aparelho.",
+      "s2_points": "Seus pontos e seus acessos em tempo real ficam na sua conta.",
+      "s2_fights": "Seus combates chegam lá no privado: só você vê.",
+      "confirming": "O programa espera sua confirmação no site. Esta janela pode ficar aberta.",
+      "no_account": "Sem conta, ou não agora? Dá para fazer depois também, pelo início.",
+      "s3_title": "Escolha o que fica <em>ligado</em>",
+      "s3_lead": "No começo tudo está ligado. Desligue o que você não quer: o “?” diz o que cada linha faz.",
+      "done": "Concluir",
+      "after_last": "Nada é definitivo: essas linhas se encontram em <b>“{screen}”</b>, e a abertura com o Windows em <b>“{soft}”</b>.",
+      "after": "<b>“{skip}”</b> mantém as configurações da etapa 3 como estão (no começo: tudo ligado). Depois, tudo se muda em <b>“{screen}”</b>."
+    }
+  },
+  "overlay": {
+    "kamas": "{n} K",
+    "million": "{n} mi",
+    "billion": "{n} bi",
+    "percent": "{n}%",
+    "cheapest": "O mais barato",
+    "listings": "Anúncios",
+    "points_tip": "Seus pontos. Você ganha quando um preço que você vê serve aos outros.",
+    "remainder": "Poço",
+    "chances": "% de sucesso embaixo de cada runa",
+    "rune_tip": "Seu resultado é compartilhado para corrigir os %.",
+    "per_rune": "por runa",
+    "tier": {
+      "brut": "Rolagem bruta",
+      "bon": "Boa rolagem",
+      "beau": "Ótima rolagem"
+    },
+    "tier_from": "{tier} a partir de",
+    "lot": "{price} por {n}",
+    "nothing": "nada à venda",
+    "sold": "Vendidos",
+    "per_day": "{n} / dia",
+    "your_listing": "Seu anúncio {prices}",
+    "your_listings": "Seus anúncios ({n})",
+    "as_good_from": "tão bom a partir de {price} em outro lugar",
+    "nothing_cheaper": "nada tão bom mais barato",
+    "yours_worth": "O seu vale",
+    "yours": "Os seus ({n})",
+    "about": "≈ {value}",
+    "range": "{low} a {high}",
+    "listings_count": "Seus anúncios",
+    "best_price": "No melhor preço",
+    "cheaper_elsewhere": "Mais barato em outro lugar",
+    "never_seen": "Preços nunca vistos",
+    "beaten": "{rival} em outro lugar · o seu {price} · visto {ago}",
+    "and": "e",
+    "more": "mais {n}",
+    "just_now": "agora há pouco",
+    "hours_ago": "há {n} h",
+    "days_ago": "há {n} d",
+    "unheard": "A escuta não responde. Abra o DCP.",
+    "unknown_server": "servidor desconhecido"
+  }
+}

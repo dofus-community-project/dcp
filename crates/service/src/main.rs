@@ -4,9 +4,12 @@
 //! game's connection and forwards the messages. With no application connected it holds no
 //! socket and reads nothing.
 //!
-//!   dcp-reader-service install      copy this program to a folder of its own under Program
+//!   dcp-reader-service install [description]
+//!                                   copy this program to a folder of its own under Program
 //!                                   Files, register that copy as the service, with its
-//!                                   firewall rule, in place of whatever was installed (elevated)
+//!                                   firewall rule, in place of whatever was installed (elevated);
+//!                                   the application gives the words Windows shows under the
+//!                                   service's name, in the player's language
 //!   dcp-reader-service uninstall    remove both, of this release and of earlier ones (elevated)
 //!   (no argument)               started by Windows as a service
 
@@ -31,7 +34,6 @@ use windows_service::{define_windows_service, service_dispatcher};
 /// What Windows knows the service by, and the firewall rule made for its program.
 const SERVICE_NAME: &str = "DcpReaderService";
 const DISPLAY_NAME: &str = "DCP Reader Service";
-const DESCRIPTION: &str = "Écoute passive des prix de Dofus pour Dofus Community Project. Lecture seule : rien n'est envoyé ni modifié.";
 const FIREWALL_RULE: &str = "DCP Reader Service";
 /// The folder the service runs from, under Program Files, and its program there.
 const HOME: &str = "DCP";
@@ -45,7 +47,7 @@ define_windows_service!(ffi_service_main, service_main);
 
 fn main() {
     let outcome = match std::env::args().nth(1).as_deref() {
-        Some("install") => install(),
+        Some("install") => install(std::env::args().nth(2).unwrap_or_default()),
         Some("uninstall") => uninstall(),
         _ => service_dispatcher::start(SERVICE_NAME, ffi_service_main).map_err(Into::into),
     };
@@ -57,7 +59,9 @@ fn main() {
 
 type Outcome = Result<(), Box<dyn std::error::Error>>;
 
-fn install() -> Outcome {
+/// `description`: what Windows shows under the service's name, written by the application in the
+/// player's language (see `crates/app/locales`). Only plain characters are kept, 500 at most.
+fn install(description: String) -> Outcome {
     // Whatever is there goes first: this release installed before, or an earlier one under
     // the name it had then.
     uninstall()?;
@@ -81,7 +85,10 @@ fn install() -> Outcome {
         },
         ServiceAccess::CHANGE_CONFIG | ServiceAccess::START,
     )?;
-    service.set_description(DESCRIPTION)?;
+    let description: String = description.chars().filter(|c| !c.is_control()).take(500).collect();
+    if !description.trim().is_empty() {
+        service.set_description(description)?;
+    }
     // Without an inbound rule the firewall hides what the game receives from this process.
     netsh(&["add", "rule", &format!("name={FIREWALL_RULE}"), "dir=in", "action=allow",
             &format!("program={}", executable.display()), "enable=yes"])?;

@@ -83,43 +83,21 @@ impl Question {
     }
 }
 
-/// What the window calls each kind of line.
-fn label(kind: &str) -> Option<&'static str> {
-    Some(match kind {
-        "lots" => "annonces",
-        "cours" => "cours des ventes",
-        "liste" => "liste",
-        "prix" => "prix moyens",
-        "atelier" => "posé à l'atelier",
-        "clic" => "résultat de rune",
-        "fond" => "collecte de fond : leur niveau et leur classe",
-        "heure" => "collecte de fond : ton temps de jeu",
-        // The window writes "pour toi" beside these: they go to the player's account only.
-        "perso-achat" => "pour tes outils : un achat à l'HDV",
-        "perso-vente" => "pour tes outils : une vente encaissée",
-        "perso-ventes-absence" => "pour tes outils : le montant de chacune",
-        "perso-annonces" => "pour tes outils : objet, prix et jet de chacune",
-        "perso-annonce-posee" => "pour tes outils : une mise en vente",
-        "perso-annonce-changee" => "pour tes outils : un prix changé",
-        "perso-annonce-retiree" => "pour tes outils : une annonce partie",
-        "perso-inventaire" => "pour tes outils : ce que tu portes",
-        "perso-banque" => "pour tes outils : ce qu'elle contient",
-        "perso-stock" => "pour tes outils : inventaire ou banque",
-        "perso-fiche" => "pour tes outils : ton total",
-        "perso-atelier" => "pour tes outils : posé à l'atelier",
-        "perso-rune" => "pour tes outils : la rune et son résultat",
-        "perso-combat" => "sur ton compte : toi seul le vois",
-        "perso-donjon" => "sur ton compte, en un seul morceau : toi seul le vois",
-        "perso-combat-attente" | "perso-donjon-attente" => "sur ton compte : le jeu vient d'être mis à jour, il s'affichera dès que le site connaîtra la nouvelle version",
-        // The window writes "question" in front of these.
-        "question-valeur" => "pour l'affichage en jeu : ce qu'il vaut",
-        "question-lignes" => "pour l'affichage en jeu : ses lignes",
-        "question-liste" => "pour l'affichage en jeu : les prix à voir",
-        "question-cours" => "pour l'affichage en jeu : son cours",
-        "question-exemplaires" => "pour l'affichage en jeu : le jet des tiens",
-        "question-annonces" => "pour l'affichage en jeu : objet, prix et jet",
-        _ => return None,
-    })
+/// The kinds of line the journal knows; a line of another kind is not read back.
+const KINDS: [&str; 31] = [
+    "lots", "cours", "liste", "prix", "atelier", "clic", "fond", "heure",
+    "perso-achat", "perso-vente", "perso-ventes-absence", "perso-annonces", "perso-annonce-posee", "perso-annonce-changee", "perso-annonce-retiree",
+    "perso-inventaire", "perso-banque", "perso-stock", "perso-fiche", "perso-atelier", "perso-rune",
+    "perso-combat", "perso-donjon", "perso-combat-attente", "perso-donjon-attente",
+    "question-valeur", "question-lignes", "question-liste", "question-cours", "question-exemplaires", "question-annonces",
+];
+
+/// What the window calls each kind of line, in the player's language (see `i18n`). The window
+/// writes "pour toi" beside the notes (`perso-`), which go to the player's account only, and
+/// "question" in front of the questions.
+fn label(kind: &str) -> &'static str {
+    let kind = if kind.ends_with("-attente") && kind.starts_with("perso-") { "perso-attente" } else { kind };
+    crate::i18n::lookup(&format!("journal.kind.{kind}")).unwrap_or_else(|| crate::i18n::text("journal.kind.other"))
 }
 
 /// One line, as it is kept.
@@ -203,6 +181,11 @@ impl Journal {
             kept.bytes = fs::metadata(file).map_or(0, |known| known.len());
         }
         Self { kept: Arc::new(Mutex::new(kept)), file, marks, definitions, app: Arc::default() }
+    }
+
+    /// What is known of the items, whose names the lines carry.
+    pub fn marks(&self) -> Marks {
+        self.marks.clone()
     }
 
     /// From now on new lines are shown in the window as they come.
@@ -386,34 +369,33 @@ impl Journal {
     }
 
     fn shown(&self, line: &Line) -> Shown {
+        use crate::i18n::{count, grouped, say, text};
+        let n = line.reference.to_string();
         let about = match (line.kind.as_str(), line.item) {
-            ("prix", _) => "Tous les objets".to_owned(),
-            ("fond", _) if line.reference == 1 => "1 personnage croisé".to_owned(),
-            ("fond", _) => format!("{} personnages croisés", grouped(line.reference)),
-            ("heure", _) => format!("{} h de jeu", grouped(line.reference.max(1))),
-            ("liste" | "question-liste", _) => format!("Catégorie n° {}", line.reference),
-            ("perso-inventaire", _) => format!("Ton inventaire ({} objets)", grouped(line.reference)),
-            ("perso-banque", _) => format!("Ta banque ({} objets)", grouped(line.reference)),
-            ("perso-stock", _) => format!("Un stock ({} objets)", grouped(line.reference)),
-            ("perso-fiche", _) => "Tes kamas".to_owned(),
-            ("perso-combat" | "perso-combat-attente", _) => "Un combat".to_owned(),
-            ("perso-donjon" | "perso-donjon-attente", _) if line.reference == 1 => "Un donjon (1 combat)".to_owned(),
-            ("perso-donjon" | "perso-donjon-attente", _) => format!("Un donjon ({} combats)", line.reference),
-            ("perso-ventes-absence", _) => format!("Ventes en ton absence ({})", line.reference),
-            ("perso-annonce-changee" | "perso-annonce-retiree", _) => "Ton annonce".to_owned(),
-            ("question-annonces" | "perso-annonces", _) if line.reference == 1 => "Ton annonce".to_owned(),
-            ("perso-annonces", _) => format!("Tes {} annonces", grouped(line.reference)),
-            ("question-annonces", _) => format!("Tes {} annonces", grouped(line.reference)),
-            (_, Some(item)) => self.marks.name(item).unwrap_or_else(|| format!("Objet n° {item}")),
-            _ => "Objet à l'atelier".to_owned(),
+            ("prix", _) => text("journal.about.all_items").to_owned(),
+            ("fond", _) => count("journal.about.met", line.reference, &[]),
+            ("heure", _) => say("journal.about.played", &[("n", &grouped(line.reference.max(1)))]),
+            ("liste" | "question-liste", _) => say("journal.about.category", &[("n", &n)]),
+            ("perso-inventaire", _) => say("journal.about.inventory", &[("n", &grouped(line.reference))]),
+            ("perso-banque", _) => say("journal.about.bank", &[("n", &grouped(line.reference))]),
+            ("perso-stock", _) => say("journal.about.stock", &[("n", &grouped(line.reference))]),
+            ("perso-fiche", _) => text("journal.about.kamas").to_owned(),
+            ("perso-combat" | "perso-combat-attente", _) => text("journal.about.fight").to_owned(),
+            ("perso-donjon" | "perso-donjon-attente", _) => count("journal.about.dungeon", line.reference, &[]),
+            ("perso-ventes-absence", _) => say("journal.about.sold_away", &[("n", &n)]),
+            ("perso-annonce-changee" | "perso-annonce-retiree", _) => text("journal.about.listing").to_owned(),
+            ("question-annonces" | "perso-annonces", _) if line.reference == 1 => text("journal.about.listing").to_owned(),
+            ("perso-annonces" | "question-annonces", _) => say("journal.about.listings", &[("n", &grouped(line.reference))]),
+            (_, Some(item)) => self.marks.name(item).unwrap_or_else(|| say("journal.about.item", &[("n", &item.to_string())])),
+            _ => text("journal.about.bench").to_owned(),
         };
-        let server = self.definitions.servers.iter().find(|known| known.id == line.server).map_or_else(|| if line.server == 0 { "Serveur pas reconnu".to_owned() } else { format!("Serveur {}", line.server) }, |known| known.name.clone());
+        let server = self.definitions.servers.iter().find(|known| known.id == line.server).map_or_else(|| if line.server == 0 { text("server.unknown").to_owned() } else { say("server.numbered", &[("n", &line.server.to_string())]) }, |known| known.name.clone());
         Shown {
             id: line.id,
             at: line.at,
             kind: line.kind.clone(),
             about,
-            label: label(&line.kind).unwrap_or("envoi"),
+            label: label(&line.kind),
             question: line.kind.starts_with("question-"),
             personal: line.kind.starts_with("perso-"),
             server,
@@ -434,20 +416,6 @@ impl Kept {
     }
 }
 
-/// A whole number as the window writes them: every digit, in threes held together by thin
-/// spaces that do not break. Never "k" for thousands, which is the kama in the game.
-fn grouped(number: u64) -> String {
-    let digits = number.to_string();
-    let mut said = String::new();
-    for (at, digit) in digits.chars().enumerate() {
-        if at > 0 && (digits.len() - at) % 3 == 0 {
-            said.push('\u{202f}');
-        }
-        said.push(digit);
-    }
-    said
-}
-
 fn written(line: &Line) -> String {
     let item = line.item.filter(|item| *item != line.reference).map(|item| format!(" item {item}")).unwrap_or_default();
     format!("{:.0} {} {} server {} {} bytes{item}\n", line.at, line.kind, line.reference, line.server, line.bytes)
@@ -459,7 +427,9 @@ fn parse(text: &str) -> Option<Line> {
         [at, kind, reference, "server", server, bytes, "bytes", ..] => (at.parse().ok()?, *kind, reference.parse().ok()?, server.parse().ok()?, bytes.parse().ok()?),
         _ => return None,
     };
-    label(kind)?;
+    if !KINDS.contains(&kind) {
+        return None;
+    }
     let item = match parts.get(7..) {
         Some(["item", item]) => item.parse().ok(),
         _ => matches!(kind, "lots" | "cours" | "question-valeur" | "question-lignes" | "question-cours" | "question-exemplaires" | "perso-achat" | "perso-vente" | "perso-annonce-posee").then_some(reference),
@@ -532,7 +502,16 @@ pub fn today(since: f64, journal: State<Journal>) -> HashMap<String, Count> {
 
 #[cfg(test)]
 mod tests {
+    use crate::i18n::grouped;
     use super::*;
+
+    #[test]
+    fn every_kind_of_line_has_its_words() {
+        for kind in KINDS {
+            assert_ne!(label(kind), crate::i18n::text("journal.kind.other"), "{kind}");
+        }
+        assert_eq!(label("perso-donjon-attente"), label("perso-combat-attente"));
+    }
 
     fn temporary(name: &str) -> PathBuf {
         let file = std::env::temp_dir().join(format!("journal-{name}-{}.log", std::process::id()));

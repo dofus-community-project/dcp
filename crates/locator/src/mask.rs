@@ -41,7 +41,7 @@ impl Mask {
         Self { width, height, bits }
     }
 
-    /// Reads a plain PBM image ("P1"), the format the title shapes are stored in.
+    /// Reads a plain PBM image ("P1"), the format the bundled shapes are stored in.
     pub fn from_pbm(text: &str) -> Option<Self> {
         let mut tokens = text.split_whitespace();
         if tokens.next()? != "P1" {
@@ -59,6 +59,10 @@ impl Mask {
 
     pub fn height(&self) -> usize {
         self.height
+    }
+
+    pub fn get(&self, x: usize, y: usize) -> bool {
+        self.bits[y * self.width + x] != 0
     }
 
     pub fn set(&mut self, x: usize, y: usize, on: bool) {
@@ -202,7 +206,7 @@ impl Mask {
             for x in 0..=width - shape_width {
                 let total = area(x, y);
                 if total < 0.5 * shape_total {
-                    continue; // too few white pixels here to hold the title
+                    continue; // too few white pixels here to hold the shape
                 }
                 let mut both = 0f32;
                 for row in 0..shape_height {

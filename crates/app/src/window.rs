@@ -110,13 +110,21 @@ const SERVICE_PROGRAM: &str = r"service\dcp-reader-service.exe";
 
 /// Installs or removes the capture service. Windows asks the player for permission: it is the
 /// only part of the product that needs it, and only at this moment. Nothing calls this but a
-/// button the player presses, after the window has said what the service is.
+/// button the player presses, after the window has said what the service is. The service is
+/// given the words Windows shows under its name, in the player's language.
 #[tauri::command]
 pub fn capture_service(install: bool) -> bool {
     let Some(service) = std::env::current_exe().ok().and_then(|exe| Some(exe.parent()?.join(SERVICE_PROGRAM))) else {
         return false;
     };
-    service.exists() && run(&service, if install { w!("install") } else { w!("uninstall") }, w!("runas"), false)
+    let arguments = if install { format!("install \"{}\"", described()) } else { "uninstall".to_owned() };
+    service.exists() && run(&service, PCWSTR(HSTRING::from(arguments).as_ptr()), w!("runas"), false)
+}
+
+/// What Windows shows under the capture service's name, as one argument: no quotation mark of
+/// its own, and nothing that is not a plain character.
+fn described() -> String {
+    crate::i18n::text("service.description").chars().filter(|c| *c != '"' && *c != '\\' && !c.is_control()).collect()
 }
 
 /// Opens the plain-text journal of what was sent: the file being written, or the one before

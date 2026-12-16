@@ -1,6 +1,6 @@
 [package]
 name = "app"
-version = "0.5.0"
+version = "0.5.1"
 edition = "2021"
 license = "GPL-3.0-only"
 repository = "https://github.com/dofus-community-project/dcp"
@@ -47,6 +47,10 @@ windows = { version = "0.58", features = [
 ] }
 tauri-plugin-updater = "2"
 tauri-plugin-single-instance = "2"
+# The game writes its names in Lexend (fonts/, SIL Open Font License): shaped with its own kerning,
+# drawn to be set against the rows of the marketplace (see `lexend`).
+rustybuzz = "0.20"
+ab_glyph = "0.2"
 # Pictures kept by a trial recording (see `debug`): only in a trial copy, never in a release.
 png = { version = "0.17", optional = true }
 

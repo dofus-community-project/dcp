@@ -37,6 +37,9 @@ const RECOGNISED: f32 = 0.90;
 const AS_GOOD: f32 = 0.02;
 /// Likeness above which two readings of a row are the same icon.
 const SAME_ICON: f32 = 0.95;
+/// How much more alike a row must be to one icon learnt from the game than to another, for
+/// the two to be told apart by it.
+const ICONS_APART: f32 = 0.03;
 /// How long after an item was opened the mouse is still taken to be on its row.
 const CLICK: Duration = Duration::from_millis(450);
 /// What an item's price and its price history earn, in tenths of a point (see `tally`).
@@ -170,8 +173,12 @@ pub struct Marks {
     writing: Arc<Mutex<crate::writing::Writing>>,
     /// The prints a row may show (see `universe`), and the version of what they were
     /// gathered from.
-    universe: Arc<Mutex<Option<(u64, Arc<Vec<(Vec<u64>, Vec<f32>)>>)>>>,
+    universe: Arc<Mutex<Option<(u64, Arc<Vec<(Vec<u64>, Vec<f32>, bool)>>)>>>,
     version: Arc<std::sync::atomic::AtomicU64>,
+    /// While set, nothing more is learnt of the rows' writing (the bench compares several
+    /// orders of the same rows as of one moment).
+    #[cfg(test)]
+    frozen: Arc<std::sync::atomic::AtomicBool>,
 }
 
 /// How long the player's own readings overrule the service's word. The quickest rhythm the
@@ -323,6 +330,12 @@ impl Marks {
     }
 
     /// The items' names in the language the application speaks; none when it is French.
+    /// The level and name of `item` as the reference of items says, for the bench.
+    #[cfg(test)]
+    pub fn name_of(&self, item: u64) -> Option<(u32, String)> {
+        self.order.read().expect("order").get(&item).map(|(level, name, _)| (*level, name.clone()))
+    }
+
     pub fn learn_names(&self, names: HashMap<u64, String>) {
         *self.names.write().expect("names") = names;
     }
@@ -359,15 +372,44 @@ impl Marks {
     }
 
     /// Rows recognised for sure wrote `texts`: what each item writes is learnt from them.
-    pub fn saw_writing(&self, texts: &[(u64, locator::RowText)]) {
+    pub fn saw_writing(&self, texts: &[(u64, &locator::RowWriting)]) {
+        #[cfg(test)]
+        if self.frozen.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
         let mut writing = self.writing.lock().expect("writing");
-        for (item, text) in texts {
+        for (item, read) in texts {
             if let Some((item, name, level, averaged)) = self.written(&[*item]).pop() {
-                writing.saw(&crate::writing::Written { item, name: &name, level, averaged }, text);
+                let written = crate::writing::Written { item, name: &name, level, averaged };
+                writing.saw(&written, &read.text);
+                writing.saw_letters(&written, read);
             }
         }
         let order = self.order.read().expect("order");
         writing.settle(|item| order.get(&item).map(|(level, name, _)| (name.clone(), *level)));
+    }
+
+    /// Adds what other recorded visits taught of the rows' writing, and keeps what this one
+    /// teaches in `file`, for the bench.
+    #[cfg(test)]
+    pub fn bench_writing(&self, others: &[std::path::PathBuf], file: std::path::PathBuf) {
+        let mut writing = self.writing.lock().expect("writing");
+        for other in others {
+            writing.merge(other);
+        }
+        writing.keep_in(file);
+    }
+
+    /// Stops or resumes learning the rows' writing, for the bench.
+    #[cfg(test)]
+    pub fn freeze_writing(&self, frozen: bool) {
+        self.frozen.store(frozen, std::sync::atomic::Ordering::Relaxed);
+    }
+
+    /// What was learnt of the rows' writing, for the bench.
+    #[cfg(test)]
+    pub fn writing_state(&self, names: &[&str]) -> String {
+        self.writing.lock().expect("writing").state(names)
     }
 
     /// What rows of `item` wrote when seen for sure, if any: (width of the name, lines).
@@ -388,14 +430,50 @@ impl Marks {
         self.writing.lock().expect("writing").tell_pair((&a, &b), texts)
     }
 
-    /// Which of `items`, that share a row's icon, the row is by what it writes, when that is sure.
-    pub fn tell_by_writing(&self, items: &[u64], text: &locator::RowText) -> Option<u64> {
+    /// Which of `items`, that share a row's icon, the row is by the letters of its name, when
+    /// they are all learnt and one name alone is clearly what the row writes.
+    pub fn tell_by_letters(&self, items: &[u64], read: &locator::RowWriting) -> Option<u64> {
+        #[cfg(test)]
+        if std::env::var_os("DCP_BENCH_NO_LETTERS").is_some() {
+            return None;
+        }
         let written = self.written(items);
         if written.len() != items.len() {
             return None;
         }
         let candidates: Vec<crate::writing::Written> = written.iter().map(|(item, name, level, averaged)| crate::writing::Written { item: *item, name, level: *level, averaged: *averaged }).collect();
-        self.writing.lock().expect("writing").tell(&candidates, text)
+        self.writing.lock().expect("writing").tell_letters(&candidates, read)
+    }
+
+    /// Letters learnt at `scale` and read often enough to be used, for the bench.
+    #[cfg(test)]
+    pub fn letters_known(&self, scale: f32) -> usize {
+        self.writing.lock().expect("writing").letters_known(scale)
+    }
+
+    /// Which of `items`, that share a row's icon, the row is by what it writes, when that is sure.
+    pub fn tell_by_writing(&self, items: &[u64], read: &locator::RowWriting) -> Option<u64> {
+        let written = self.written(items);
+        if written.len() != items.len() {
+            return None;
+        }
+        let candidates: Vec<crate::writing::Written> = written.iter().map(|(item, name, level, averaged)| crate::writing::Written { item: *item, name, level: *level, averaged: *averaged }).collect();
+        self.writing.lock().expect("writing").tell(&candidates, &read.text, (read.scale * 100.0).round() as u32)
+    }
+
+    /// Rows recognised for sure by their icon wrote `texts`: whether the game's font draws them
+    /// so (see `writing::Writing::check`).
+    pub fn check_writing(&self, texts: &[(u64, &locator::RowWriting)]) {
+        #[cfg(test)]
+        if self.frozen.load(std::sync::atomic::Ordering::Relaxed) {
+            return;
+        }
+        let mut writing = self.writing.lock().expect("writing");
+        for (item, read) in texts {
+            if let Some((item, name, level, averaged)) = self.written(&[*item]).pop() {
+                writing.check(&crate::writing::Written { item, name: &name, level, averaged }, read);
+            }
+        }
     }
 
     /// Brings back what earlier sessions learnt, kept in `file`.
@@ -404,6 +482,14 @@ impl Marks {
             file.as_ref().and_then(|file| fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
         *self.learnt.lock().expect("learnt") = Learnt { prints, once: HashMap::new(), file };
         self.changed();
+    }
+
+    /// What a recorded copy had learnt when its visit began, read without ever being written
+    /// over: a bench run must start where the copy started, not where the last run ended.
+    #[cfg(test)]
+    pub fn remember_as_it_was(&self, file: &std::path::Path) {
+        self.remember(Some(file.to_path_buf()));
+        self.learnt.lock().expect("learnt").file = None;
     }
 
     /// Another game has come to the front: the list and the item that were open are not its own.
@@ -545,6 +631,43 @@ impl Marks {
         Some((row.top, item))
     }
 
+    /// A row that shows wholly was told for sure to be `item` (by what it writes): the icon
+    /// it shows is that item's own, as the game draws it. The reference sometimes gives one
+    /// icon to items the game draws apart (the colours of a mount's stripes): learnt from the
+    /// game, the icons tell them apart afterwards.
+    pub fn learn_icon(&self, item: u64, row: &Row) {
+        if row.read != (0, GRID) {
+            return;
+        }
+        let print = normalised(row.print.clone());
+        let mut learnt = self.learnt.lock().expect("learnt");
+        if learnt.prints.get(&item).is_some_and(|before| likeness(before, &print) >= SAME_ICON) {
+            return;
+        }
+        learnt.prints.insert(item, print);
+        if let Some(file) = &learnt.file {
+            if let Ok(text) = serde_json::to_string(&learnt.prints) {
+                let _ = fs::write(file, text);
+            }
+        }
+        drop(learnt);
+        self.changed();
+    }
+
+    /// Which of `items`, that the reference draws alike, a row is by its icon as the game draws
+    /// each, when every one of them has been learnt from the game and one alone is alike.
+    pub fn tell_by_icon(&self, items: &[u64], row: &Row) -> Option<u64> {
+        if row.read != (0, GRID) {
+            return None;
+        }
+        let learnt = self.learnt.lock().expect("learnt");
+        let mine = normalised(row.print.clone());
+        let mut scores: Vec<(f32, u64)> = items.iter().map(|item| learnt.prints.get(item).map(|print| (likeness(print, &mine), *item))).collect::<Option<Vec<_>>>()?;
+        scores.sort_by(|a, b| b.0.total_cmp(&a.0));
+        let (best, second) = (scores.first()?, scores.get(1)?);
+        (best.0 >= SAME_ICON && best.0 - second.0 >= ICONS_APART).then_some(best.1)
+    }
+
     /// The items a row could be: the one whose icon it shows, and any other of the list that
     /// looks the same. Empty when the row is not recognised.
     pub fn could_be(&self, row: &Row) -> Vec<u64> {
@@ -563,13 +686,17 @@ impl Marks {
             }
             both / (squares - sum * sum / count).max(1e-12).sqrt()
         };
-        let scored: Vec<(f32, &Vec<u64>)> = universe.iter().map(|(items, print)| (compare(print), items)).collect();
-        let best = scored.iter().map(|(score, _)| *score).fold(f32::MIN, f32::max);
+        let scored: Vec<(f32, &Vec<u64>, bool)> = universe.iter().map(|(items, print, learnt)| (compare(print), items, *learnt)).collect();
+        let best = scored.iter().map(|(score, ..)| *score).fold(f32::MIN, f32::max);
         if best < RECOGNISED {
             return Vec::new();
         }
+        // What the reference draws alike stays among what the row could be, however close an
+        // icon learnt from the game comes: an icon learnt adds an item, it never hides one (it
+        // tells look-alikes apart only when all of theirs are learnt, see `tell_by_icon`).
+        let best_reference = scored.iter().filter(|(_, _, learnt)| !learnt).map(|(score, ..)| *score).fold(f32::MIN, f32::max);
         // An item may be there twice, as the reference draws it and as it was learnt.
-        let mut items: Vec<u64> = scored.into_iter().filter(|(score, _)| *score >= best - AS_GOOD).flat_map(|(_, items)| items.iter().copied()).collect();
+        let mut items: Vec<u64> = scored.into_iter().filter(|(score, _, learnt)| *score >= if *learnt { best - AS_GOOD } else { (best_reference - AS_GOOD).max(RECOGNISED - AS_GOOD) }).flat_map(|(_, items, _)| items.iter().copied()).collect();
         items.sort_unstable();
         items.dedup();
         items
@@ -577,7 +704,7 @@ impl Marks {
 
     /// Every print a row may show, with the items each stands for: worked out again only when
     /// the lists, the reference or what was learnt have changed, not for every row.
-    fn universe(&self) -> Arc<Vec<(Vec<u64>, Vec<f32>)>> {
+    fn universe(&self) -> Arc<Vec<(Vec<u64>, Vec<f32>, bool)>> {
         let version = self.version.load(std::sync::atomic::Ordering::Relaxed);
         if let Some((at, universe)) = self.universe.lock().expect("universe").as_ref() {
             if *at == version {
@@ -596,11 +723,11 @@ impl Marks {
         let learnt = self.learnt.lock().expect("learnt");
         // What every item looks like: as the reference says, and as learnt from the player's
         // clicks. Items nobody sells are in the game's list too, so all are compared.
-        let mut universe: Vec<(Vec<u64>, Vec<f32>)> = Vec::new();
+        let mut universe: Vec<(Vec<u64>, Vec<f32>, bool)> = Vec::new();
         for (icon, print) in &icons.prints {
             let items: Vec<u64> = icons.items_of.get(icon).into_iter().flatten().copied().filter(&possible).collect();
             if !items.is_empty() {
-                universe.push((items, print.clone()));
+                universe.push((items, print.clone(), false));
             }
         }
         // What was learnt for an item holds for those the reference draws the same: they
@@ -609,7 +736,7 @@ impl Marks {
             let twins = icons.of_item.get(item).and_then(|icon| icons.items_of.get(icon));
             let mut items = vec![*item];
             items.extend(twins.into_iter().flatten().copied().filter(|twin| possible(twin) && twin != item));
-            universe.push((items, print.clone()));
+            universe.push((items, print.clone(), true));
         }
         let universe = Arc::new(universe);
         *self.universe.lock().expect("universe") = Some((version, universe.clone()));
@@ -1020,5 +1147,23 @@ mod tests {
         // Almost all of the rows hidden: no mark at all rather than a sliver.
         let hidden = Located { shown: Some((100, 600)), ..window() };
         assert!(marks.for_rows(&hidden, &rows()).is_empty());
+    }
+
+    #[test]
+    fn look_alikes_are_told_apart_by_the_icons_learnt_from_the_game() {
+        let reference = serde_json::json!({
+            "icons": { "1": encoded(&print(1)) },
+            "items": { "10": 1, "11": 1 },
+        });
+        let marks = Marks::default();
+        marks.learn_icons(Icons::parse(&reference).expect("reference"));
+        marks.opened(1, vec![10, 11]);
+        // Only one of the two learnt from the game: nothing is decided by the icons.
+        marks.learn_icon(11, &row(237, 77));
+        assert_eq!(marks.tell_by_icon(&[10, 11], &row(237, 77)), None);
+        // Both learnt: each is known by its own print.
+        marks.learn_icon(10, &row(237, 5));
+        assert_eq!(marks.tell_by_icon(&[10, 11], &row(237, 77)), Some(11));
+        assert_eq!(marks.tell_by_icon(&[10, 11], &row(237, 5)), Some(10));
     }
 }

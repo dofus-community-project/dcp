@@ -23,7 +23,7 @@ pub use buttons::{history_button, HISTORY_BUTTON};
 pub use mask::{Mask, Match};
 pub use rows::{likeness, market_rows, normalised, Row, GRID, LIST_BOTTOM, LIST_TOP, PRINT, ROW_HEIGHT, ROW_LEFT, ROW_WIDTH};
 pub use screen::Screen;
-pub use text::{row_text, RowText};
+pub use text::{row_text, row_writing, InkLine, RowText, RowWriting, NAME_ROWS};
 pub use windows::{GameWindow, Located};
 
 /// Score of a window's icons above which a window drawn at its reference size is found.

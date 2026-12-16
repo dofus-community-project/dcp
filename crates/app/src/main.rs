@@ -18,6 +18,7 @@ mod game;
 mod history;
 mod i18n;
 mod journal;
+mod lexend;
 mod list;
 mod market;
 mod marks;
@@ -739,7 +740,7 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
                 }
                 // What the rows write, read in one go on the column of their names, levels and prices.
                 let fresh = found.contains_key(&GameWindow::Market);
-                let mut texts = |rows: &[locator::Row]| -> Vec<Option<locator::RowText>> {
+                let mut texts = |rows: &[locator::Row]| -> Vec<Option<locator::RowWriting>> {
                     let column = list_text(area, &market);
                     // Only the column kept fresh with each picture is read (see `parts`).
                     let Some(pixels) = read(column).filter(|_| fresh) else {
@@ -749,7 +750,7 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
                     let screen = Screen::new(&pixels, column.width as usize, column.height as usize, 4);
                     let (left, top) = (column.x - area.x, column.y - area.y);
                     let row_left = market.x + (locator::ROW_LEFT * market.scale).round() as i32;
-                    rows.iter().map(|row| locator::row_text(&screen, row_left - left, row.top - top, market.scale)).collect()
+                    rows.iter().map(|row| locator::row_writing(&screen, row_left - left, row.top - top, market.scale)).collect()
                 };
                 let now = list::marks(&market, marks, &mut list, mouse_y, Instant::now(), &mut texts);
                 if debug::on() {

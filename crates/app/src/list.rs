@@ -7,7 +7,7 @@
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use locator::{Located, Row, RowText, Screen};
+use locator::{Located, Row, RowWriting, Screen};
 use serde::Serialize;
 
 use crate::marks::{Mark, Marks};
@@ -111,7 +111,7 @@ pub fn rows(pixels: &[u8], strip: (i32, i32, u32, u32), market: &Located) -> Vec
 /// `mouse_y` in the game's client area when it is over the game.
 /// What rows write (see `locator::row_text`), read on screen once per rest of the list: one
 /// answer per row given, `None` where it could not be read.
-pub type Texts<'a> = dyn FnMut(&[Row]) -> Vec<Option<RowText>> + 'a;
+pub type Texts<'a> = dyn FnMut(&[Row]) -> Vec<Option<RowWriting>> + 'a;
 
 pub fn marks(market: &Located, marks: &Marks, list: &mut List, mouse_y: Option<i32>, now: Instant, texts: &mut Texts) -> ListMarks {
     if now.saturating_duration_since(list.still_since) < SETTLED {
@@ -126,8 +126,8 @@ pub fn marks(market: &Located, marks: &Marks, list: &mut List, mouse_y: Option<i
             // What that row writes is that item's own: the surest measure there is, to tell
             // it from the items that share its icon wherever it shows next.
             if let Some(row) = list.rows.iter().find(|row| row.top == top) {
-                if let Some(text) = texts(std::slice::from_ref(row)).first().copied().flatten() {
-                    marks.saw_writing(&[(item, text)]);
+                if let Some(read) = texts(std::slice::from_ref(row)).into_iter().next().flatten() {
+                    marks.saw_writing(&[(item, &read)]);
                 }
             }
         }
@@ -149,6 +149,13 @@ pub fn marks(market: &Located, marks: &Marks, list: &mut List, mouse_y: Option<i
 /// unrecognised row tried again now and then. A row whose icon several items share is told
 /// by what it writes (`texts`, read once per rest), when that is sure; otherwise it stays so.
 /// Its place in the list is never used to pick one (see `marks`).
+/// Whether the icon of `row` and every line its name may take are in sight, the marketplace
+/// drawn at `scale`.
+fn name_shows(row: &Row, scale: f32) -> bool {
+    let at = |offset: f32| row.top + (offset * scale).round() as i32;
+    row.read == (0, locator::GRID) && row.visible.0 <= at(locator::NAME_ROWS.0) && row.visible.1 >= at(locator::NAME_ROWS.1)
+}
+
 pub fn identify(marks: &Marks, list: &mut List, now: Instant, texts: &mut Texts) {
     let (known, tried) = (&mut list.known, &mut list.tried);
     // The icons learnt change with time.
@@ -169,10 +176,19 @@ pub fn identify(marks: &Marks, list: &mut List, now: Instant, texts: &mut Texts)
         return;
     }
     list.written = true;
-    let read = texts(&list.rows);
+    // Only what a row writes with its icon and its name in sight: one whose name is cut by the
+    // edge of the list shows part of it.
+    let read: Vec<Option<RowWriting>> = texts(&list.rows).into_iter().zip(&list.rows).map(|(text, row)| text.filter(|text| name_shows(row, text.scale))).collect();
     // What the sure rows write first: it teaches how the others are written.
-    let sure: Vec<(u64, RowText)> = list.rows.iter().zip(&read).filter_map(|(row, text)| Some((known.get(&row.top).filter(|items| items.len() == 1)?[0], (*text)?))).collect();
+    let sure: Vec<(u64, &RowWriting)> = list.rows.iter().zip(&read).filter_map(|(row, text)| Some((known.get(&row.top).filter(|items| items.len() == 1)?[0], text.as_ref()?))).collect();
+    marks.check_writing(&sure);
     marks.saw_writing(&sure);
+    // Look-alikes whose icons, as the game draws them, have all been learnt: told by them.
+    for row in &list.rows {
+        if let Some(item) = known.get(&row.top).filter(|items| items.len() > 1).and_then(|items| marks.tell_by_icon(items, row)) {
+            known.insert(row.top, vec![item]);
+        }
+    }
     // Two rows in doubt between the same two items, shown together: told apart by their two
     // writings first, which needs nothing learnt.
     let doubtful: Vec<(usize, Vec<u64>)> = list.rows.iter().enumerate().filter_map(|(at, row)| Some((at, known.get(&row.top).filter(|items| items.len() == 2)?.clone()))).collect();
@@ -181,22 +197,29 @@ pub fn identify(marks: &Marks, list: &mut List, now: Instant, texts: &mut Texts)
         if pair.len() != 2 || pair[0] != *one {
             continue;
         }
-        let (Some(first), Some(second)) = (read[pair[0]], read[pair[1]]) else {
+        let (Some(first), Some(second)) = (read[pair[0]].as_ref(), read[pair[1]].as_ref()) else {
             continue;
         };
-        if let Some((a, b)) = marks.tell_pair(items, (&first, &second)) {
+        if let Some((a, b)) = marks.tell_pair(items, (&first.text, &second.text)) {
             known.insert(list.rows[pair[0]].top, vec![a]);
             known.insert(list.rows[pair[1]].top, vec![b]);
+            marks.learn_icon(a, &list.rows[pair[0]]);
+            marks.learn_icon(b, &list.rows[pair[1]]);
             // Each is now known by its own writing, also when it shows alone.
             marks.saw_writing(&[(a, first), (b, second)]);
         }
     }
-    for (row, text) in list.rows.iter().zip(&read) {
-        let (Some(items), Some(text)) = (known.get(&row.top).filter(|items| items.len() > 1), text) else {
+    for (row, read) in list.rows.iter().zip(&read) {
+        let (Some(items), Some(read)) = (known.get(&row.top).filter(|items| items.len() > 1), read) else {
             continue;
         };
-        if let Some(item) = marks.tell_by_writing(items, text) {
+        // By the widths of its name first, then by its letters.
+        if let Some(item) = marks.tell_by_writing(items, read).or_else(|| marks.tell_by_letters(items, read)) {
             known.insert(row.top, vec![item]);
+            // Told for sure: what it writes is that item's own, as for a row its icon names,
+            // and so is the icon the game draws for it.
+            marks.saw_writing(&[(item, read)]);
+            marks.learn_icon(item, row);
         }
     }
 }
@@ -330,7 +353,12 @@ mod tests {
             let order = items["items"].as_object().into_iter().flatten().filter_map(|(item, entry)| Some((item.parse().ok()?, (entry[0].as_u64()? as u32, entry[1].as_str()?.to_owned(), entry[2].as_u64().unwrap_or(0) as u32)))).collect();
             marks.learn_order(order);
         }
-        marks.remember(Some(folder.join("icons-learnt.json")));
+        // What the copy had learnt when the visit began (`icons-learnt.json`, copied in by the
+        // recording), never written over; or nothing (`DCP_BENCH_NO_ICONS`), for a player who
+        // has never been there, so that what other players shared is not hidden by it.
+        if std::env::var_os("DCP_BENCH_NO_ICONS").is_none() {
+            marks.remember_as_it_was(&folder.join("icons-learnt.json"));
+        }
     }
 
     /// A recorded visit played again through the same code as in the game, on its own clock.
@@ -399,7 +427,7 @@ mod tests {
                     // What the rows wrote, from a picture of the recording showing the same rows
                     // within two seconds, when there is one.
                     let folder = self.folder.clone();
-                    let mut read = |rows: &[Row]| texts_for(&folder, rows, Some(&market));
+                    let mut read = |rows: &[Row]| texts_for(&folder, rows, Some(&market), at);
                     return Some(super::marks(&market, &self.marks, &mut self.list, self.mouse, now, &mut read).marks.iter().map(|mark| mark.y).collect());
                 }
             }
@@ -456,7 +484,7 @@ mod tests {
 
     /// What the rows of a list are named, from scratch: each row by its picture among what
     /// the game sent for the open marketplace.
-    fn named(marks: &Marks, rows: &[Row], texts: &[Option<RowText>]) -> Vec<Option<u64>> {
+    fn named(marks: &Marks, rows: &[Row], texts: &[Option<RowWriting>]) -> Vec<Option<u64>> {
         let start = Instant::now();
         let mut list = List::new(start);
         list.seen(rows.to_vec(), start);
@@ -496,28 +524,44 @@ mod tests {
     /// How alike the icons of two pictures of the same rows are at least: the row under the
     /// mouse is drawn lighter when it is hovered or opened.
     const SAME_ROWS: f32 = 0.9;
+    /// How alike the icons of every other row must be: lists of look-alikes resemble one
+    /// another, a row further down the same list too.
+    const SAME_ROW: f32 = 0.99;
 
     /// What `rows` write on a picture, when it shows the same rows.
-    fn texts_on(rows: &[Row], market: &Located, (left, top, pixels, width, height): (i32, i32, &[u8], u32, u32)) -> Option<Vec<Option<RowText>>> {
+    fn texts_on(rows: &[Row], market: &Located, (left, top, pixels, width, height): (i32, i32, &[u8], u32, u32)) -> Option<Vec<Option<RowWriting>>> {
         let shown = super::rows(pixels, (left, top, width, height), market);
-        let same = shown.len() >= rows.len() && rows.iter().all(|row| shown.iter().any(|other| other.top == row.top && other.read == row.read && likeness(&normalised(other.print.clone()), &normalised(row.print.clone())) > SAME_ROWS));
+        // Every row where it was and alike; one at most a little less, the row under the mouse.
+        let alike: Vec<f32> = rows
+            .iter()
+            .map(|row| shown.iter().filter(|other| other.top == row.top && other.read == row.read).map(|other| likeness(&normalised(other.print.clone()), &normalised(row.print.clone()))).fold(f32::MIN, f32::max))
+            .collect();
+        let same = alike.iter().all(|score| *score > SAME_ROWS) && alike.iter().filter(|score| **score <= SAME_ROW).count() <= 1;
         if !same || rows.is_empty() {
             return None;
         }
         let screen = Screen::new(pixels, width as usize, height as usize, 4);
         let row_left = market.x + (locator::ROW_LEFT * market.scale).round() as i32;
-        Some(rows.iter().map(|row| locator::row_text(&screen, row_left - left, row.top - top, market.scale)).collect())
+        Some(rows.iter().map(|row| locator::row_writing(&screen, row_left - left, row.top - top, market.scale)).collect())
     }
 
     /// What `rows` write, read on a picture of the recording that shows the same rows (the
     /// column of the rows' writing, or the whole game), when there is one.
-    fn texts_for(folder: &Path, rows: &[Row], market: Option<&Located>) -> Vec<Option<RowText>> {
+    fn texts_for(folder: &Path, rows: &[Row], market: Option<&Located>, at: u64) -> Vec<Option<RowWriting>> {
         let Some(market) = market else {
             return vec![None; rows.len()];
         };
+        // Taken at that moment: lists of look-alikes resemble one another, and a picture of
+        // another moment could show other rows at the same places.
         let kept = written_kept(folder);
-        kept.iter().find_map(|(_, left, top, pixels, width, height)| texts_on(rows, market, (*left, *top, pixels, *width, *height))).unwrap_or_else(|| vec![None; rows.len()])
+        kept.iter()
+            .filter(|picture| picture.0.abs_diff(at) <= NEAR)
+            .find_map(|(_, left, top, pixels, width, height)| texts_on(rows, market, (*left, *top, pixels, *width, *height)))
+            .unwrap_or_else(|| vec![None; rows.len()])
     }
+
+    /// How far from a moment a picture of the recording may be taken to show it.
+    const NEAR: u64 = 1_500;
 
     /// The rows of the recorded visit whose item is known for sure, written in `labels.json`
     /// beside the recording from what the screen showed (names read on screenshots taken at
@@ -533,15 +577,32 @@ mod tests {
             return;
         };
         let labels: serde_json::Value = serde_json::from_str(&text).expect("labels");
-        let mut labels: Vec<(String, u64, Vec<u64>)> = labels
+        // Either every row on screen, top to bottom (`items`), or some rows by where their name
+        // starts (`rows`, as [y, item]: read on the screenshot by the system's text recognition
+        // and matched with the reference's names).
+        enum Truth {
+            InOrder(Vec<u64>),
+            ByPlace(Vec<(i32, u64)>),
+        }
+        let mut labels: Vec<(String, u64, Truth)> = labels
             .as_object()
             .expect("labels")
             .iter()
-            .map(|(name, label)| (name.clone(), label["at"].as_u64().expect("at"), label["items"].as_array().expect("items").iter().map(|item| item.as_u64().unwrap_or(0)).collect()))
+            .map(|(name, label)| {
+                let truth = match label["rows"].as_array() {
+                    Some(rows) => Truth::ByPlace(rows.iter().filter_map(|row| Some((row[0].as_i64()? as i32, row[1].as_u64()?))).collect()),
+                    None => Truth::InOrder(label["items"].as_array().expect("items").iter().map(|item| item.as_u64().unwrap_or(0)).collect()),
+                };
+                (name.clone(), label["at"].as_u64().expect("at"), truth)
+            })
             .collect();
         labels.sort_by_key(|(_, at, _)| *at);
         let steps = visit(&folder);
         let mut replay = Replay::new(&folder, steps[0].0);
+        // What other visits taught (`DCP_BENCH_LEARNT`: their folders, separated by `;`), as a
+        // player who has been to other marketplaces; what this one teaches is kept beside it.
+        let others: Vec<std::path::PathBuf> = std::env::var("DCP_BENCH_LEARNT").map(|folders| folders.split(';').filter(|folder| !folder.is_empty()).map(|folder| Path::new(folder).join("writing-bench.json")).collect()).unwrap_or_default();
+        replay.marks.bench_writing(&others, folder.join("writing-bench.json"));
         let mut steps = steps.iter().peekable();
         // (cases, named right, named wrong), as shown and rearranged; and what the picture
         // alone decides: one item, several, none.
@@ -551,7 +612,7 @@ mod tests {
         let mut written = 0;
         type Counts = (usize, usize, usize);
         #[allow(clippy::too_many_arguments)]
-        fn judge(marks: &Marks, name: &str, rows: &[Row], texts: &[Option<RowText>], expected: &[u64], (shown, moved): (&mut Counts, &mut Counts), (wrong, moving): (&mut Vec<String>, &mut Vec<String>), visit: &str) {
+        fn judge(marks: &Marks, name: &str, rows: &[Row], texts: &[Option<RowWriting>], expected: &[u64], (shown, moved): (&mut Counts, &mut Counts), (wrong, moving): (&mut Vec<String>, &mut Vec<String>), visit: &str) {
             let mut tally = |counts: &mut Counts, got: &[Option<u64>], truth: &[u64], how: &str| {
                 for (got, truth) in got.iter().zip(truth).filter(|(_, truth)| **truth != 0) {
                     counts.0 += 1;
@@ -565,11 +626,19 @@ mod tests {
                     }
                 }
             };
+            // What the rows teach as they rest is learnt first; then every order of them is
+            // judged as of that same moment.
+            let _ = named(marks, rows, texts);
+            marks.freeze_writing(true);
             let got = named(marks, rows, texts);
             if std::env::var_os("DCP_BENCH_DETAIL").is_some() {
                 for ((row, got), truth) in rows.iter().zip(&got).zip(expected).filter(|(_, truth)| **truth != 0) {
                     if got.is_none() {
-                        eprintln!("  {visit}: {name} top {} ({truth}) not named; writes {:?}; measured before {:?}", row.top, texts[rows.iter().position(|other| other.top == row.top).unwrap_or(0)], marks.could_be(row).iter().map(|item| (*item, marks.measured_writing(*item))).collect::<Vec<_>>());
+                        eprintln!("  {visit}: {name} top {} ({truth}) not named (shows {:?}, icon read {:?}); writes {:?}; measured before {:?}", row.top, row.visible, row.read, texts[rows.iter().position(|other| other.top == row.top).unwrap_or(0)], marks.could_be(row).iter().map(|item| (*item, marks.measured_writing(*item))).collect::<Vec<_>>());
+                        if std::env::var_os("DCP_BENCH_WHY").is_some() {
+                            let names: Vec<String> = marks.could_be(row).iter().filter_map(|item| marks.name(*item)).collect();
+                            eprintln!("    WHY {}", marks.writing_state(&names.iter().map(String::as_str).collect::<Vec<_>>()).split("; [").nth(1).unwrap_or(""));
+                        }
                     }
                 }
             }
@@ -591,7 +660,7 @@ mod tests {
                     row
                 }).collect();
                 let truth: Vec<u64> = order.iter().map(|at| expected[*at]).collect();
-                let moved_texts: Vec<Option<RowText>> = order.iter().map(|at| texts[*at]).collect();
+                let moved_texts: Vec<Option<RowWriting>> = order.iter().map(|at| texts[*at].clone()).collect();
                 let again = named(marks, &placed, &moved_texts);
                 // Named, or not, exactly as where the game showed it, when every row is there.
                 // Without some rows, a row may stay unnamed (the look-alike it was told from by
@@ -604,14 +673,21 @@ mod tests {
                 }
                 tally(moved, &again, &truth, "rearranged");
             }
+            marks.freeze_writing(false);
         }
-        let mut cases: Vec<(String, Vec<Row>, Vec<Option<RowText>>, Vec<u64>)> = Vec::new();
-        for (name, at, expected) in &labels {
+        let mut cases: Vec<(String, Vec<Row>, Vec<Option<RowWriting>>, Vec<u64>)> = Vec::new();
+        let (mut rows_seen, mut letters_by_rows) = (0usize, Vec::<(usize, usize)>::new());
+        for (name, at, truth) in &labels {
             while let Some((when, step)) = steps.next_if(|(when, _)| when <= at) {
                 replay.play(*when, step);
             }
             let mut rows = replay.list.rows.clone();
             rows.sort_by_key(|row| row.top);
+            let expected: Vec<u64> = match truth {
+                Truth::InOrder(items) => items.clone(),
+                Truth::ByPlace(places) => rows.iter().map(|row| places.iter().find(|(y, _)| (row.top..row.top + 70).contains(y)).map_or(0, |(_, item)| *item)).collect(),
+            };
+            let expected = &expected;
             if rows.len() != expected.len() {
                 eprintln!("{name}: {} rows on screen for {} labels, left aside", rows.len(), expected.len());
                 continue;
@@ -623,14 +699,49 @@ mod tests {
                     _ => several += 1,
                 }
             }
-            let texts = texts_for(&folder, &rows, replay.market.as_ref());
+            let texts = texts_for(&folder, &rows, replay.market.as_ref(), at + 300);
             written += texts.iter().filter(|text| text.is_some()).count();
             if std::env::var_os("DCP_BENCH_DETAIL").is_some() {
-                for (row, truth) in rows.iter().zip(expected) {
-                    eprintln!("{name} top {} truth {truth} picture {:?}", row.top, replay.marks.could_be(row));
+                for ((row, truth), text) in rows.iter().zip(expected).zip(&texts) {
+                    eprintln!("ROW {name} {} {truth} {:?} {:?}", row.top, replay.marks.could_be(row), text.as_ref().map(|read| (read.text.name_width, read.text.name_lines, read.text.level_width, read.text.dashes)));
                 }
             }
             judge(&replay.marks, name, &rows, &texts, expected, (&mut shown, &mut moved), (&mut wrong, &mut moving), "first visit");
+            // What labelled rows write, as pixels, for measuring the game's font (`DCP_BENCH_LINES`).
+            if let Some(file) = std::env::var_os("DCP_BENCH_LINES") {
+                use std::io::Write;
+                let mut out = std::fs::OpenOptions::new().create(true).append(true).open(file).expect("lines file");
+                for ((row, truth), text) in rows.iter().zip(expected).zip(&texts) {
+                    if let (Some(text), true) = (text, *truth != 0) {
+                        let (level, written) = replay.marks.name_of(*truth).unwrap_or_default();
+                        let lines: Vec<serde_json::Value> = text.lines.iter().map(|line| serde_json::json!({ "width": line.width, "height": line.height, "ink": line.ink })).collect();
+                        let _ = writeln!(out, "{}", serde_json::json!({ "capture": name, "top": row.top, "item": truth, "name": written, "level": level, "candidates": replay.marks.could_be(row).iter().filter_map(|item| replay.marks.name_of(*item).map(|(level, name)| (item, level, name))).collect::<Vec<_>>(), "scale": text.scale, "name_width": text.text.name_width, "name_lines": text.text.name_lines, "name_rest": text.text.name_rest, "level_width": text.text.level_width, "lines": lines }));
+                    }
+                }
+            }
+            // The labels themselves (`DCP_BENCH_LABELS`): every row named as shown, set against
+            // its label; a label the row's icon cannot be; a row named that has no label.
+            if std::env::var_os("DCP_BENCH_LABELS").is_some() {
+                replay.marks.freeze_writing(true);
+                for ((row, truth), got) in rows.iter().zip(expected).zip(named(&replay.marks, &rows, &texts)) {
+                    let could = replay.marks.could_be(row);
+                    let kind = match (got, *truth) {
+                        (Some(_), 0) => "named, no label",
+                        (None, 0) => "not named, no label",
+                        (Some(got), truth) if got == truth => "named as labelled",
+                        (Some(_), _) => "named otherwise than labelled",
+                        (None, truth) if !could.contains(&truth) => "label the icon cannot be",
+                        (None, _) => "not named, labelled",
+                    };
+                    eprintln!("LABEL {name} {} {kind}: got {got:?}, label {truth}, icon {could:?}", row.top);
+                }
+                replay.marks.freeze_writing(false);
+            }
+            // How many letters are known as rows go by.
+            rows_seen += rows.len();
+            if let Some(scale) = replay.market.map(|market| market.scale) {
+                letters_by_rows.push((rows_seen, replay.marks.letters_known(scale)));
+            }
             if let (Some(_), Some(market)) = (std::env::var_os("DCP_BENCH_PLATES"), replay.market) {
                 // What the overlay draws on these rows, for the plates.
                 for (row, got) in rows.iter().zip(named(&replay.marks, &rows, &texts)) {
@@ -646,11 +757,26 @@ mod tests {
         for (when, step) in steps.by_ref() {
             replay.play(*when, step);
         }
+        if std::env::var_os("DCP_BENCH_DETAIL").is_some() {
+            eprintln!("WRITING {}", replay.marks.writing_state(&["Dragodinde Prune et", "Dragodinde Amande et", "Dragodinde Ivoire et", "Turquoise", "Muldo Ambre", "Muldo Ambre et Doré", "Dragodinde Dorée"]));
+        }
+        // What working out the rows costs, all learnt: every rest of the list once, as the
+        // screen side does, frozen so that each costs what it would.
+        replay.marks.freeze_writing(true);
+        let (began, mut timed) = (Instant::now(), 0usize);
+        for (_, rows, texts, _) in &cases {
+            std::hint::black_box(named(&replay.marks, rows, texts));
+            timed += rows.len();
+        }
+        eprintln!("cost: {:.3} ms a row ({timed} rows)", began.elapsed().as_secs_f64() * 1000.0 / timed.max(1) as f64);
+        replay.marks.freeze_writing(false);
         let (mut again_shown, mut again_moved) = ((0, 0, 0), (0, 0, 0));
         for (name, rows, texts, expected) in &cases {
             judge(&replay.marks, name, rows, texts, expected, (&mut again_shown, &mut again_moved), (&mut wrong, &mut moving), "next visit");
         }
         eprintln!("picture alone: {alone} rows one item, {several} several, {none} none; {written} rows whose writing was recorded");
+        let step = (letters_by_rows.len() / 8).max(1);
+        eprintln!("letters known as rows go by: {:?}", letters_by_rows.iter().step_by(step).chain(letters_by_rows.last()).collect::<Vec<_>>());
         eprintln!("first visit, as shown: {} cases, {} named right, {} wrong", shown.0, shown.1, shown.2);
         eprintln!("first visit, rearranged: {} cases, {} named right, {} wrong", moved.0, moved.1, moved.2);
         eprintln!("next visit, as shown: {} cases, {} named right, {} wrong", again_shown.0, again_shown.1, again_shown.2);
@@ -685,6 +811,12 @@ mod tests {
                 let open = value["offers"].as_array().is_some_and(|offers| !offers.is_empty());
                 opened.push((at, value["item"].as_u64().filter(|_| open)));
             }
+        }
+        // Written for the visit where the panel of Anneau Raille was opened, the marketplace where
+        // it stood then: another visit has nothing of it to check.
+        if !opened.iter().any(|(_, item)| *item == Some(8721)) {
+            eprintln!("no panel of Anneau Raille in this visit: nothing to check");
+            return;
         }
         let mut bands: Vec<(u64, std::path::PathBuf)> = std::fs::read_dir(folder.join("pictures"))
             .into_iter()
@@ -792,7 +924,7 @@ mod tests {
                             std::hint::black_box(last_only.could_be_as_in_0_4_0(row));
                         }
                         before_time += began.elapsed();
-                        let texts = texts_for(&folder, &replay.list.rows, Some(&market));
+                        let texts = texts_for(&folder, &replay.list.rows, Some(&market), *at);
                         let began = Instant::now();
                         std::hint::black_box(named(&replay.marks, &replay.list.rows, &texts));
                         now_time += began.elapsed();
@@ -887,5 +1019,172 @@ mod tests {
                 println!("DUMP {at} {} {:?} {:?}", row.top, replay.marks.could_be(&row), text.map(|text| (text.name_width, text.name_lines, text.level_width, text.dashes)));
             }
         }
+    }
+
+    /// Panels of items opened at the creatures' marketplace (mounts, pets), captured during
+    /// the recorded visit (`panels` beside it): their price history button is found beside
+    /// the marketplace like any other, wherever their level by level sheets put the rest.
+    #[test]
+    fn the_history_button_of_a_creature_s_panel_is_found_like_any_other() {
+        let Some(folder) = bench_visit().map(|folder| folder.join("panels")) else {
+            return;
+        };
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            return;
+        };
+        let market = Located { window: locator::GameWindow::Market, x: 790, y: 222, width: 1045, scale: 1.0, title_scale: 1.0, score: 1.0, shown: None };
+        for path in entries.flatten().map(|entry| entry.path()) {
+            let (pixels, width, height) = strip_pixels(&path);
+            let screen = Screen::new(&pixels, width as usize, height as usize, 4);
+            let found = locator::history_button(&screen, market.scale);
+            eprintln!("{}: {found:?}", path.display());
+            assert!(found.is_some_and(|(x, y)| x < market.x && (market.y..market.y + 330).contains(&y)), "{}: {found:?}", path.display());
+        }
+    }
+
+    /// What a row shows at other sizes of the interface: the rows of captures of the recorded
+    /// visit (`scaled` beside it, `<time>-<percent>.png`, made by resizing the captures at full
+    /// size), read at each size and set against the same row read at full size. Its print (how
+    /// alike it stays), the width of its name brought back to reference size (how far it
+    /// moves), and what is named at each size with the font handed out at full size
+    /// (`DCP_BENCH_FONT`), against the labels: never wrong.
+    #[test]
+    fn a_row_read_at_another_size_of_the_interface() {
+        let Some(folder) = bench_visit().map(|folder| folder.join("scaled")) else {
+            return;
+        };
+        let Ok(entries) = std::fs::read_dir(&folder) else {
+            return;
+        };
+        let mut by_time: std::collections::BTreeMap<String, Vec<(u32, std::path::PathBuf)>> = Default::default();
+        for path in entries.flatten().map(|entry| entry.path()) {
+            let name = path.file_stem().and_then(|stem| stem.to_str()).unwrap_or("").to_owned();
+            if let Some((time, percent)) = name.split_once('-') {
+                by_time.entry(time.to_owned()).or_default().push((percent.parse().unwrap_or(0), path.clone()));
+            }
+        }
+        let read = |path: &Path, scale: f32| -> Vec<Row> {
+            let (pixels, width, height) = strip_pixels(path);
+            let market = Located { window: locator::GameWindow::Market, x: (790.0 * scale).round() as i32, y: (222.0 * scale).round() as i32, width: (1045.0 * scale).round() as u32, scale, title_scale: scale, score: 1.0, shown: None };
+            rows(&pixels, (0, 0, width, height), &market).into_iter().filter(|row| row.read == (0, locator::GRID)).collect()
+        };
+        let mut likeness_by_size: std::collections::BTreeMap<u32, Vec<f32>> = Default::default();
+        // And how alike each row stays to the website's reference print of its icon, for comparison.
+        let icons: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.parent().expect("visit").join("icons.json")).unwrap_or_default()).unwrap_or_default();
+        let prints: Vec<Vec<f32>> = icons["icons"].as_object().into_iter().flatten().filter_map(|(_, encoded)| {
+            use base64::Engine;
+            let bytes = base64::engine::general_purpose::STANDARD.decode(encoded.as_str()?).ok()?;
+            Some(normalised(bytes.iter().map(|byte| f32::from(*byte as i8)).collect()))
+        }).collect();
+        let reference_best = |row: &Row| prints.iter().map(|print| likeness(print, &normalised(row.print.clone()))).fold(f32::MIN, f32::max);
+        let mut reference_by_size: std::collections::BTreeMap<u32, Vec<f32>> = Default::default();
+        for sizes in by_time.values() {
+            for (percent, path) in sizes {
+                for row in read(path, *percent as f32 / 100.0).iter().take(4) {
+                    reference_by_size.entry(*percent).or_default().push(reference_best(row));
+                }
+            }
+        }
+        for (percent, values) in &mut reference_by_size {
+            values.sort_by(f32::total_cmp);
+            eprintln!("size {percent} %: the website's print, least {:.3}, median {:.3}", values[0], values[values.len() / 2]);
+        }
+        for sizes in by_time.values() {
+            let Some((_, full)) = sizes.iter().find(|(percent, _)| *percent == 100) else {
+                continue;
+            };
+            let at_full = read(full, 1.0);
+            for (percent, path) in sizes.iter().filter(|(percent, _)| *percent != 100) {
+                let scale = *percent as f32 / 100.0;
+                for row in read(path, scale) {
+                    // The same row: where the full-size one is, scaled.
+                    if let Some(same) = at_full.iter().find(|other| ((other.top as f32 * scale) - row.top as f32).abs() <= 2.0) {
+                        likeness_by_size.entry(*percent).or_default().push(likeness(&normalised(row.print.clone()), &normalised(same.print.clone())));
+                    }
+                }
+            }
+        }
+        for (percent, values) in &mut likeness_by_size {
+            values.sort_by(f32::total_cmp);
+            let below = values.iter().filter(|value| **value < 0.95).count();
+            eprintln!("size {percent} %: {} rows, likeness least {:.3}, median {:.3}, {below} under 0.95", values.len(), values[0], values[values.len() / 2]);
+        }
+        // The writing, and what is named, size after size: full size first, as a player who
+        // goes from one to the other.
+        let visit = folder.parent().expect("visit").to_path_buf();
+        let labels: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(visit.join("labels.json")).unwrap_or_default()).unwrap_or_default();
+        let label_at = |time: u64| -> Vec<(i32, u64)> {
+            labels.as_object().into_iter().flatten().map(|(_, label)| label).filter(|label| label["at"].as_u64().is_some_and(|at| at.abs_diff(time) <= 5_000)).min_by_key(|label| label["at"].as_u64().unwrap_or(0).abs_diff(time))
+                .map(|label| label["rows"].as_array().into_iter().flatten().filter_map(|row| Some((row[0].as_i64()? as i32, row[1].as_u64()?))).collect()).unwrap_or_default()
+        };
+        let replay = Replay::new(&visit, 0);
+        let mut widths_at_full: HashMap<(String, i32), (f32, u8)> = HashMap::new();
+        let mut moved: std::collections::BTreeMap<u32, Vec<f32>> = Default::default();
+        let mut named_by_size: std::collections::BTreeMap<u32, (usize, usize, usize)> = Default::default();
+        let mut drawn_by_size: std::collections::BTreeMap<u32, Vec<f32>> = Default::default();
+        let mut order: Vec<(u32, &String, &std::path::PathBuf)> = by_time.iter().flat_map(|(time, sizes)| sizes.iter().map(move |(percent, path)| (*percent, time, path))).collect();
+        order.sort_by_key(|(percent, time, _)| (std::cmp::Reverse(*percent), (*time).clone()));
+        // Only some sizes (`DCP_BENCH_SIZES`, as 85,70): a player who only plays at those.
+        if let Ok(sizes) = std::env::var("DCP_BENCH_SIZES") {
+            let sizes: Vec<u32> = sizes.split(',').filter_map(|size| size.trim().parse().ok()).collect();
+            order.retain(|(percent, ..)| sizes.contains(percent));
+        }
+        for (percent, time, path) in order {
+            let scale = percent as f32 / 100.0;
+            let (pixels, width, height) = strip_pixels(path);
+            let market = Located { window: locator::GameWindow::Market, x: (790.0 * scale).round() as i32, y: (222.0 * scale).round() as i32, width: (1045.0 * scale).round() as u32, scale, title_scale: scale, score: 1.0, shown: None };
+            let mut rows = rows(&pixels, (0, 0, width, height), &market);
+            rows.sort_by_key(|row| row.top);
+            let texts = texts_on(&rows, &market, (0, 0, &pixels, width, height)).unwrap_or_else(|| vec![None; rows.len()]);
+            let got = named(&replay.marks, &rows, &texts);
+            let truth = label_at(time.parse().unwrap_or(0));
+            for ((row, text), got) in rows.iter().zip(&texts).zip(&got) {
+                // Where the row's name starts at full size.
+                let full_top = (row.top as f32 / scale).round() as i32;
+                if let Some(text) = text {
+                    let key = (time.clone(), full_top / 20);
+                    if percent == 100 {
+                        widths_at_full.insert(key, (text.text.name_width, text.text.name_lines));
+                    } else if let Some((full, lines)) = widths_at_full.get(&key).or_else(|| widths_at_full.get(&(time.clone(), full_top / 20 + 1))).or_else(|| widths_at_full.get(&(time.clone(), full_top / 20 - 1))) {
+                        if *lines == 1 && text.text.name_lines == 1 {
+                            moved.entry(percent).or_default().push(text.text.name_width - full);
+                        }
+                    }
+                }
+                let Some((_, item)) = truth.iter().find(|(y, _)| (full_top..full_top + 70).contains(y)) else {
+                    continue;
+                };
+                // How alike the row's own name, drawn in the game's font, is to it.
+                if let (Some(text), Some((_, name))) = (text.as_ref().filter(|text| text.lines.len() == 1 && text.text.name_lines == 1), replay.marks.name_of(*item)) {
+                    if let Some(alike) = crate::writing::drawn_alike(&name, &text.lines[0], scale) {
+                        drawn_by_size.entry(percent).or_default().push(alike);
+                    }
+                }
+                let counts = named_by_size.entry(percent).or_default();
+                match got {
+                    Some(named) if named == item => counts.0 += 1,
+                    Some(named) => {
+                        counts.1 += 1;
+                        let items = replay.marks.could_be(row);
+                        eprintln!("  size {percent} %, {time} row {}: {item} named {named}; could be {items:?}, by icon {:?}, by writing {:?}, by letters {:?}, writes {:?}", row.top, replay.marks.tell_by_icon(&items, row), text.as_ref().and_then(|text| replay.marks.tell_by_writing(&items, text)), text.as_ref().and_then(|text| replay.marks.tell_by_letters(&items, text)), text.as_ref().map(|text| &text.text));
+                    }
+                    None => counts.2 += 1,
+                }
+            }
+        }
+        for (percent, gaps) in &mut moved {
+            gaps.sort_by(f32::total_cmp);
+            let mean = gaps.iter().sum::<f32>() / gaps.len() as f32;
+            let within = |limit: f32| gaps.iter().filter(|gap| gap.abs() <= limit).count();
+            eprintln!("size {percent} %: {} names on one line, width at reference size moved by {:.2} px on average, from {:.2} to {:.2}; {} within 1.5 px, {} within 2.5 px", gaps.len(), mean, gaps[0], gaps[gaps.len() - 1], within(1.5), within(2.5));
+        }
+        for (percent, values) in &mut drawn_by_size {
+            values.sort_by(f32::total_cmp);
+            eprintln!("size {percent} %: own name drawn in the game's font, {} rows, least {:.3}, a tenth under {:.3}, median {:.3}", values.len(), values[0], values[values.len() / 10], values[values.len() / 2]);
+        }
+        for (percent, (right, wrong, unnamed)) in &named_by_size {
+            eprintln!("size {percent} %: {right} named right, {wrong} wrong, {unnamed} not named");
+        }
+        assert!(named_by_size.values().all(|(_, wrong, _)| *wrong == 0), "rows named wrong at another size");
     }
 }

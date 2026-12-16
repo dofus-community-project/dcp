@@ -125,7 +125,7 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | `background.json` | la collecte de fond pas encore envoyée | 72 heures, 5 000 personnages par heure et par serveur |
 | `hosts.json` | l'adresse des serveurs de jeu absents des définitions | une ligne par serveur de jeu |
 | `settings.json`, `settings.unread.json` | tes réglages, et au plus une copie de réglages illisibles | deux fichiers |
-| `items.json`, `items.<langue>.json`, `icons.json`, `icons-learnt.json`, `writing-learnt.json`, `tally.json`, `source.salt` | la liste des objets, leurs noms dans la langue du logiciel (si ce n'est pas le français), les empreintes d'icônes, la largeur en pixels du nom et du niveau des lignes de l'HDV déjà reconnues (pour départager deux objets à la même icône), ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus ; `writing-learnt.json` : 2 000 objets au plus |
+| `items.json`, `items.<langue>.json`, `icons.json`, `icons-learnt.json`, `writing-learnt.json`, `tally.json`, `source.salt` | la liste des objets, leurs noms dans la langue du logiciel (si ce n'est pas le français), les empreintes d'icônes, la largeur en pixels du nom et du niveau des lignes de l'HDV déjà reconnues, et la forme des lettres telles que le jeu les dessine (pour départager deux objets à la même icône), ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus ; `writing-learnt.json` : 2 000 objets au plus, 200 lettres par taille d'interface et 4 tailles au plus |
 
 `events.log` et `trace.jsonl` n'existent que si tu les demandes (variables d'essai, fichier `trace.on`) : eux n'ont pas de limite.
 
@@ -158,6 +158,7 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | Quels messages sont gardés pendant un combat, et où s'arrête un donjon ? | `Recorder::take`, dans `crates/app/src/fights.rs`, avec toutes ses limites en tête de fichier |
 | Où est le journal de ce qui est parti ? | `crates/app/src/journal.rs` |
 | Comment l'écran est-il regardé ? | `crates/locator`, et `follow_game` dans `crates/app/src/main.rs` |
+| Comment le nom d'une ligne de l'HDV est-il lu ? | `crates/app/src/writing.rs` (largeur, coupure sur deux lignes, comparaison à la ligne) et `crates/app/src/lexend.rs` (le nom tracé dans la police du jeu, Lexend, fournie dans `crates/app/fonts`) |
 | Comment se font les mises à jour ? | `crates/app/src/update.rs` |
 | Que fait l'installeur en plus de copier les fichiers ? | `crates/app/installer/hooks.nsh` |
 
@@ -266,3 +267,5 @@ Dans le logiciel, « Retirer l'écoute » (dans « Logiciel ») enlève seulemen
 ## Licence
 
 GPL-3.0 : voir `LICENSE`. Les composants d'autres auteurs et leurs licences sont dans `THIRD-PARTY-NOTICES.md`, fourni aussi avec l'installeur.
+
+Le nom des objets de l'HDV est tracé dans Lexend, la police du jeu, par les auteurs du projet Lexend (https://github.com/googlefonts/lexend). Elle est publiée sous la licence SIL Open Font License 1.1 et incluse telle quelle, prise dans le dépôt de Google Fonts : `crates/app/fonts/`, avec sa licence `OFL.txt` (`Lexend-OFL.txt` à côté du logiciel installé).

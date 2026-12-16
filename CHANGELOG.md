@@ -3,6 +3,23 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.5.1
+
+- À l'HDV des créatures (Dragodindes, Muldos, Volkornes, familiers), les sosies sont nommés dès
+  ta première visite. Deux objets que le jeu dessine pareil se départagent à leur nom : le
+  logiciel trace le nom de chaque sosie dans la police du jeu, Lexend, le coupe là où le jeu le
+  couperait (sur un espace ou après un trait d'union, comme « Aigue-marine »), et le compare à la
+  ligne. Plus rien à apprendre d'abord : toutes les lettres, accents compris, dans les quatre
+  langues, et les objets qui sortiront demain. La police est fournie avec le logiciel ; rien n'est
+  téléchargé ni envoyé pour ça.
+- Il ne s'en sert qu'après avoir vu, sur deux lignes qu'il reconnaît déjà par leur icône, que le
+  jeu écrit bien comme elle trace. Si une mise à jour du jeu change sa police, il la laisse de
+  côté et réapprend les lettres sur ton PC, comme avant : jamais une ligne nommée au hasard. Dans
+  le doute, la ligne n'a de pastille que si tous ses sosies en méritent une.
+- Une ligne dont le nom passe sous le haut ou le bas de la liste n'est pas lue ; une ligne dont
+  seule la bordure dépasse l'est maintenant. Un reste de lettre sous un nom, quand l'interface
+  est réduite, n'est plus pris pour une deuxième ligne.
+
 ## 0.5.0
 
 - Quand tu fermes le jeu, le logiciel arrête de dire qu'il est à l'écoute de ton jeu, en une

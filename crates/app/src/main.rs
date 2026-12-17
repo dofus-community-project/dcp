@@ -565,6 +565,7 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
             parts.extend(found.values().map(|at| title_band(area, at)));
             if let Some(market) = found.get(&GameWindow::Market) {
                 parts.push(list_strip(area, market));
+                parts.extend(list_edge(area, market));
                 // What the rows write is read on this column: it must be as fresh as the strip,
                 // not left from an older picture.
                 parts.push(list_text(area, market));
@@ -680,8 +681,9 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
         // for beside the marketplace, then only checked where it was found.
         match (market, marks.history_item()) {
             (Some(market), Some(item)) => {
-                // Only on a new picture: the same one would show the same.
-                if changed && have_history && pointer.due(item, Instant::now()) {
+                // Only on a new picture: the same one would show the same. A button found is
+                // checked on each new one, so that its ring leaves the moment something covers it.
+                if changed && have_history && (history.is_some() || pointer.due(item, Instant::now())) {
                     let (began, checked) = (Instant::now(), history.is_some());
                     history = match history {
                         Some(spot) => {
@@ -723,12 +725,21 @@ fn follow_game(app: &AppHandle, overlay: &WebviewWindow, chosen: &settings::Shar
                     list_stale = false;
                     list_read = Instant::now();
                     let strip = list_strip(area, &market);
-                    // Nothing is worked out again while the strip stays the same.
-                    if let Some(pixels) = read(strip).filter(|pixels| *pixels != list.strip) {
-                        debug::picture("strip", strip.x - area.x, strip.y - area.y, strip.width, strip.height, &pixels);
-                        let rows = list::rows(&pixels, (strip.x - area.x, strip.y - area.y, strip.width, strip.height), &market);
-                        list.strip = pixels;
-                        list.seen(rows, Instant::now());
+                    // The edge, when it is in sight (the marketplace may stand partly out of it).
+                    let edge = list_edge(area, &market).and_then(|edge| Some((edge, read(edge)?)));
+                    // Nothing is worked out again while the strip and the edge stay the same.
+                    if let Some(pixels) = read(strip) {
+                        let edge_pixels = edge.as_ref().map(|(_, pixels)| pixels.clone()).unwrap_or_default();
+                        if pixels != list.strip || edge_pixels != list.edge {
+                            debug::picture("strip", strip.x - area.x, strip.y - area.y, strip.width, strip.height, &pixels);
+                            let mut rows = list::rows(&pixels, (strip.x - area.x, strip.y - area.y, strip.width, strip.height), &market);
+                            if let Some((edge, edge_pixels)) = &edge {
+                                debug::picture("edge", edge.x - area.x, edge.y - area.y, edge.width, edge.height, edge_pixels);
+                                list::edge(&mut rows, edge_pixels, (edge.x - area.x, edge.y - area.y, edge.width, edge.height), &market);
+                            }
+                            (list.strip, list.edge) = (pixels, edge_pixels);
+                            list.seen(rows, Instant::now());
+                        }
                     }
                     load.strip += list_read.elapsed();
                     load.strips += 1;
@@ -792,6 +803,15 @@ fn list_strip(area: game::Area, market: &locator::Located) -> game::Area {
         width: at(84.0).max(16) as u32,
         height: (at(locator::LIST_BOTTOM - locator::LIST_TOP) + 5) as u32,
     }
+}
+
+/// A thin column of the marketplace's list right of the rows' prices, where the overlay writes
+/// what a row earns: what lies over the rows there hides their marks (see `list::edge`).
+fn list_edge(area: game::Area, market: &locator::Located) -> Option<game::Area> {
+    let at = |offset: f32| (offset * market.scale).round() as i32;
+    let x = market.x + at(locator::EDGE_COLUMN);
+    let in_sight = market.shown.is_none_or(|(left, right)| (left..=right).contains(&x)) && x >= 1 && x + 2 <= area.width as i32;
+    in_sight.then(|| game::Area { x: area.x + x - 1, width: 3, ..list_strip(area, market) })
 }
 
 /// The part of the marketplace's list where its rows write their names, levels and prices.

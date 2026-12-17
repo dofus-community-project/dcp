@@ -891,7 +891,7 @@ mod tests {
     }
 
     fn row(top: i32, seed: u32) -> Row {
-        Row { top, visible: (top, top + 93), print: print(seed), read: (0, GRID) }
+        Row { top, visible: (top, top + 93), print: print(seed), read: (0, GRID), shown: true }
     }
 
     fn rows() -> Vec<Row> {
@@ -908,7 +908,7 @@ mod tests {
         assert_eq!(found.iter().map(|mark| mark.y).collect::<Vec<_>>(), vec![338, 439]);
         assert_eq!((found[0].x, found[0].width, found[0].height, found[0].gain_y), (465, 652, 94, Some(345)));
         // A row cut at the top of the list: marked on what shows, without its figure.
-        let cut = Row { top: 220, visible: (250, 313), print: print(2), read: (4, GRID) };
+        let cut = Row { top: 220, visible: (250, 313), print: print(2), read: (4, GRID), shown: true };
         let partly = marks.for_rows(&window(), &[cut]);
         assert_eq!((partly[0].y, partly[0].height, partly[0].gain_y), (250, 64, None));
         marks.looked_at(20);

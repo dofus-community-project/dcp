@@ -16,6 +16,11 @@ use crate::marks::{Mark, Marks};
 const SETTLED: Duration = Duration::from_millis(90);
 /// How often a row of the list that was not recognised is tried again.
 const RETRY: Duration = Duration::from_secs(3);
+/// How alike a resting row's icon must stay to what it showed when it was recognised (or
+/// tried) to still be that row. Measured on three recorded visits: the same item stays above
+/// 0.90 (the mouse over it, the light of the list), another item under 0.80 unless it is drawn
+/// alike. Under this, something else shows there: what the row is, is worked out again.
+const SAME_LOOK: f32 = 0.85;
 
 /// What the overlay must show on the marketplace's list.
 #[derive(Debug, Clone, Default, PartialEq, Serialize)]
@@ -45,13 +50,20 @@ pub struct Spot {
 pub struct List {
     pub rows: Vec<Row>,
     still_since: Instant,
-    /// What each row was recognised as, for as long as the list has not moved: hovering a row
-    /// or a tooltip passing over it changes what it looks like, not what it is.
+    /// What each row was recognised as, for as long as the list has not moved and the row looks
+    /// as it did: hovering a row changes what it looks like a little, not what it is.
     known: HashMap<i32, Vec<u64>>,
+    /// What each row recognised or tried showed then (see `SAME_LOOK`).
+    looks: HashMap<i32, Vec<f32>>,
+    /// The tops of the rows seen in sight since the list last moved: a row hidden for a moment
+    /// by another window and showing again is where it was, nothing has moved.
+    tops: std::collections::HashSet<i32>,
     /// Rows that could not be recognised, and when they were last tried.
     tried: HashMap<i32, Instant>,
-    /// The strip of the list as it was last read: nothing is worked out again while it stays the same.
+    /// The strip of the list and its edge as they were last read: nothing is worked out again
+    /// while they stay the same.
     pub strip: Vec<u8>,
+    pub edge: Vec<u8>,
     /// The rows' writing has been read since the list last moved (see `identify`).
     written: bool,
     /// What each visible row was taken for, as last written to the journal while debugging.
@@ -61,19 +73,47 @@ pub struct List {
 
 impl List {
     pub fn new(now: Instant) -> Self {
-        Self { rows: Vec::new(), still_since: now, known: HashMap::new(), tried: HashMap::new(), strip: Vec::new(), written: false, told: Vec::new(), shown: ListMarks::default() }
+        Self { rows: Vec::new(), still_since: now, known: HashMap::new(), looks: HashMap::new(), tops: Default::default(), tried: HashMap::new(), strip: Vec::new(), edge: Vec::new(), written: false, told: Vec::new(), shown: ListMarks::default() }
     }
 
-    /// The rows just read on screen. When they are not where they were, the list has moved:
-    /// what each row was is worked out again once it rests.
+    /// The rows just read on screen. When a row in sight is not where rows were, or no row is
+    /// left, the list has moved: what each row was is worked out again once it rests. Rows
+    /// hidden by another window, then in sight again, have not moved: their marks leave while
+    /// they are hidden and come back at once.
     pub fn seen(&mut self, rows: Vec<Row>, now: Instant) {
-        if rows.iter().map(|row| row.top).ne(self.rows.iter().map(|row| row.top)) {
+        let in_sight: Vec<i32> = rows.iter().filter(|row| row.shown).map(|row| row.top).collect();
+        if rows.is_empty() || in_sight.iter().any(|top| !self.tops.contains(top)) {
             self.still_since = now;
             self.known.clear();
+            self.looks.clear();
             self.tried.clear();
+            self.tops.clear();
             self.written = false;
         }
+        self.tops.extend(in_sight);
         self.rows = rows;
+    }
+
+    /// Rows that no longer look as they did when they were recognised or tried: something
+    /// else shows there (another window over the list, a list changed in place). What they
+    /// are is worked out again.
+    fn looked_again(&mut self) {
+        let changed: Vec<i32> = self.rows.iter().filter(|row| self.looks.get(&row.top).is_some_and(|look| row.alike(look) < SAME_LOOK)).map(|row| row.top).collect();
+        for top in changed {
+            self.known.remove(&top);
+            self.tried.remove(&top);
+            self.looks.remove(&top);
+            self.written = false;
+        }
+    }
+
+    /// What the rows recognised or tried look like now, for those not noted yet.
+    fn note_looks(&mut self) {
+        for row in self.rows.iter().filter(|row| row.shown) {
+            if (self.known.contains_key(&row.top) || self.tried.contains_key(&row.top)) && !self.looks.contains_key(&row.top) {
+                self.looks.insert(row.top, row.print.clone());
+            }
+        }
     }
 
     /// What each visible row is taken for, as (top, items).
@@ -107,6 +147,18 @@ pub fn rows(pixels: &[u8], strip: (i32, i32, u32, u32), market: &Located) -> Vec
     rows
 }
 
+/// Rows that do not show as rows on the column right of their prices (`locator::EDGE_COLUMN`,
+/// read in `pixels`, where `strip` is) are not in sight: something lies over them there.
+pub fn edge(rows: &mut [Row], pixels: &[u8], strip: (i32, i32, u32, u32), market: &Located) {
+    let (left, top, width, height) = strip;
+    let screen = Screen::new(pixels, width as usize, height as usize, 4);
+    let in_strip = Located { x: market.x - left, y: market.y - top, ..*market };
+    let moved: Vec<Row> = rows.iter().map(|row| Row { top: row.top - top, visible: (row.visible.0 - top, row.visible.1 - top), ..row.clone() }).collect();
+    for (row, shows) in rows.iter_mut().zip(locator::edge_shows(&screen, &in_strip, &moved)) {
+        row.shown &= shows;
+    }
+}
+
 /// The marks for the marketplace's list as it was last seen, at `now`, with the mouse at
 /// `mouse_y` in the game's client area when it is over the game.
 /// What rows write (see `locator::row_text`), read on screen once per rest of the list: one
@@ -117,10 +169,13 @@ pub fn marks(market: &Located, marks: &Marks, list: &mut List, mouse_y: Option<i
     if now.saturating_duration_since(list.still_since) < SETTLED {
         return ListMarks { moving: true, ..ListMarks::default() };
     }
+    list.looked_again();
     if let Some(mouse_y) = mouse_y {
         // The row the player has just clicked is the item that opened, for as long as the
-        // list rests: no need to recognise it.
-        if let Some((top, item)) = marks.learn_from_click(&list.rows, mouse_y) {
+        // list rests: no need to recognise it. Never a row hidden by another window: the click
+        // was on that window.
+        let in_sight: Vec<Row> = list.rows.iter().filter(|row| row.shown).cloned().collect();
+        if let Some((top, item)) = marks.learn_from_click(&in_sight, mouse_y) {
             list.known.insert(top, vec![item]);
             list.tried.clear();
             // What that row writes is that item's own: the surest measure there is, to tell
@@ -138,28 +193,31 @@ pub fn marks(market: &Located, marks: &Marks, list: &mut List, mouse_y: Option<i
         return ListMarks::default();
     }
     identify(marks, list, now, texts);
+    list.note_looks();
     let known = &list.known;
-    let seen = list.rows.iter().filter_map(|row| marks.mark(market, row, known.get(&row.top)?)).collect();
+    // Only over rows in sight: never over a window, a tooltip or a menu lying on the list.
+    let seen = list.rows.iter().filter(|row| row.shown).filter_map(|row| marks.mark(market, row, known.get(&row.top)?)).collect();
     ListMarks { moving: false, marks: seen, ..ListMarks::default() }
 }
 
+
+/// Whether the icon of `row` and every line its name may take are in sight, the marketplace
+/// drawn at `scale`.
+fn name_shows(row: &Row, scale: f32) -> bool {
+    let at = |offset: f32| row.top + (offset * scale).round() as i32;
+    row.shown && row.read == (0, locator::GRID) && row.visible.0 <= at(locator::NAME_ROWS.0) && row.visible.1 >= at(locator::NAME_ROWS.1)
+}
 
 /// Works out what each visible row is, from what it shows alone, among everything the game was
 /// sent for the marketplace open: recognised by its icon once per rest of the list, an
 /// unrecognised row tried again now and then. A row whose icon several items share is told
 /// by what it writes (`texts`, read once per rest), when that is sure; otherwise it stays so.
-/// Its place in the list is never used to pick one (see `marks`).
-/// Whether the icon of `row` and every line its name may take are in sight, the marketplace
-/// drawn at `scale`.
-fn name_shows(row: &Row, scale: f32) -> bool {
-    let at = |offset: f32| row.top + (offset * scale).round() as i32;
-    row.read == (0, locator::GRID) && row.visible.0 <= at(locator::NAME_ROWS.0) && row.visible.1 >= at(locator::NAME_ROWS.1)
-}
-
+/// Its place in the list is never used to pick one (see `marks`). Rows hidden by something
+/// lying over the list are left as they are.
 pub fn identify(marks: &Marks, list: &mut List, now: Instant, texts: &mut Texts) {
     let (known, tried) = (&mut list.known, &mut list.tried);
     // The icons learnt change with time.
-    for row in &list.rows {
+    for row in list.rows.iter().filter(|row| row.shown) {
         if known.contains_key(&row.top) || tried.get(&row.top).is_some_and(|at| now.saturating_duration_since(*at) < RETRY) {
             continue;
         }
@@ -167,6 +225,9 @@ pub fn identify(marks: &Marks, list: &mut List, now: Instant, texts: &mut Texts)
         if items.is_empty() {
             tried.insert(row.top, now);
         } else {
+            // A row in doubt that was not there when the rows' writing was read (it was hidden,
+            // or showed something else): what they write is read again.
+            list.written &= items.len() == 1;
             known.insert(row.top, items);
         }
     }
@@ -283,6 +344,8 @@ mod tests {
         Mouse(Option<i32>),
         Market(Option<Located>),
         Strip(std::path::PathBuf, i32, i32),
+        /// The column right of the rows' prices (see `edge`), recorded since it is read.
+        Edge(std::path::PathBuf, i32, i32),
         /// What the recording copy showed: the tops of the rows it marked, when the list rested.
         Shown(Option<Vec<i32>>),
     }
@@ -334,8 +397,10 @@ mod tests {
         for entry in std::fs::read_dir(folder.join("pictures")).into_iter().flatten().flatten() {
             let name = entry.file_name().to_string_lossy().trim_end_matches(".png").to_owned();
             let parts: Vec<&str> = name.split('-').collect();
-            if let [at, "strip", left, top] = parts[..] {
-                steps.push((at.parse().expect("time"), Step::Strip(entry.path(), left.parse().expect("left"), top.parse().expect("top"))));
+            match parts[..] {
+                [at, "strip", left, top] => steps.push((at.parse().expect("time"), Step::Strip(entry.path(), left.parse().expect("left"), top.parse().expect("top")))),
+                [at, "edge", left, top] => steps.push((at.parse().expect("time"), Step::Edge(entry.path(), left.parse().expect("left"), top.parse().expect("top")))),
+                _ => {}
             }
         }
         // Stable: what was noted at the same millisecond keeps its order.
@@ -372,6 +437,9 @@ mod tests {
         start: Instant,
         first: u64,
         folder: std::path::PathBuf,
+        /// The latest strip and edge of the list, as (pixels, left, top, width, height).
+        strip: Option<(Vec<u8>, i32, i32, u32, u32)>,
+        edge: Option<(Vec<u8>, i32, i32, u32, u32)>,
     }
 
     impl Replay {
@@ -379,7 +447,7 @@ mod tests {
             let marks = Marks::default();
             reference(folder, &marks);
             let start = Instant::now();
-            Self { definitions: Definitions::parse(BUNDLED).expect("bundled definitions are valid"), marks, session: Session::default(), list: List::new(start), market: None, mouse: None, start, first, folder: folder.to_path_buf() }
+            Self { definitions: Definitions::parse(BUNDLED).expect("bundled definitions are valid"), marks, session: Session::default(), list: List::new(start), market: None, mouse: None, start, first, folder: folder.to_path_buf(), strip: None, edge: None }
         }
 
         fn clock(&self, at: u64) -> Instant {
@@ -415,10 +483,20 @@ mod tests {
                 }
                 Step::Mouse(y) => self.mouse = *y,
                 Step::Market(placed) => self.market = *placed,
-                Step::Strip(path, left, top) => {
-                    if let Some(market) = self.market {
-                        let (pixels, width, height) = strip_pixels(path);
-                        self.list.seen(rows(&pixels, (*left, *top, width, height), &market), now);
+                Step::Strip(path, left, top) | Step::Edge(path, left, top) => {
+                    let (pixels, width, height) = strip_pixels(path);
+                    let picture = Some((pixels, *left, *top, width, height));
+                    if matches!(step, Step::Strip(..)) {
+                        self.strip = picture;
+                    } else {
+                        self.edge = picture;
+                    }
+                    if let (Some(market), Some((pixels, left, top, width, height))) = (self.market, &self.strip) {
+                        let mut found = rows(pixels, (*left, *top, *width, *height), &market);
+                        if let Some((pixels, left, top, width, height)) = &self.edge {
+                            edge(&mut found, pixels, (*left, *top, *width, *height), &market);
+                        }
+                        self.list.seen(found, now);
                     }
                 }
                 Step::Shown(None) => {}
@@ -432,6 +510,49 @@ mod tests {
                 }
             }
             None
+        }
+    }
+
+    /// How a resting row's icon moves from one picture of the list to the next, on a recorded
+    /// visit (`DCP_BENCH_LOOKS`): while it shows the same items (the mouse over it, the light of
+    /// the list), and when another item shows at the same place. What `SAME_LOOK` stands on.
+    #[test]
+    fn how_a_resting_row_s_icon_moves() {
+        let (Some(folder), Some(_)) = (bench_visit(), std::env::var_os("DCP_BENCH_LOOKS")) else {
+            return;
+        };
+        let steps = visit(&folder);
+        let mut replay = Replay::new(&folder, steps[0].0);
+        let mut rest: HashMap<i32, (Row, Vec<u64>)> = HashMap::new();
+        let mut last_tops: Vec<i32> = Vec::new();
+        let (mut same, mut changed): (Vec<f32>, Vec<f32>) = (Vec::new(), Vec::new());
+        for (at, step) in &steps {
+            replay.play(*at, step);
+            if !matches!(step, Step::Strip(..)) {
+                continue;
+            }
+            let found = replay.list.rows.clone();
+            let tops: Vec<i32> = found.iter().map(|row| row.top).collect();
+            if tops != last_tops {
+                rest = found.iter().map(|row| (row.top, (row.clone(), replay.marks.could_be(row)))).collect();
+                last_tops = tops;
+                continue;
+            }
+            for row in &found {
+                if let Some((first, items)) = rest.get(&row.top) {
+                    if first.read != row.read || items.is_empty() {
+                        continue;
+                    }
+                    let alike = row.alike(&first.print);
+                    if replay.marks.could_be(row) == *items { same.push(alike) } else { changed.push(alike) }
+                }
+            }
+        }
+        for (name, values) in [("same items", &mut same), ("other items", &mut changed)] {
+            values.sort_by(f32::total_cmp);
+            if values.is_empty() { continue; }
+            let at = |share: f32| values[((values.len() - 1) as f32 * share) as usize];
+            eprintln!("{name}: {} readings, least {:.3}, 1 % {:.3}, 5 % {:.3}, median {:.3}, 95 % {:.3}, most {:.3}", values.len(), values[0], at(0.01), at(0.05), at(0.5), at(0.95), values[values.len() - 1]);
         }
     }
 
@@ -1019,6 +1140,122 @@ mod tests {
                 println!("DUMP {at} {} {:?} {:?}", row.top, replay.marks.could_be(&row), text.map(|text| (text.name_width, text.name_lines, text.level_width, text.dashes)));
             }
         }
+    }
+
+    /// A game window lying over the list: the panel of an item opened at the creatures'
+    /// marketplace (`panels` beside the recorded visit, its rows of offers drawn like the list's
+    /// own), laid on whole pictures of the visit over the rows' left side, then lower, then over
+    /// their right side only, then taken away. No mark is drawn over it; the marks of the rows
+    /// it leaves in sight do not move nor leave (the list has not moved); all are back the
+    /// moment it goes.
+    #[test]
+    fn a_window_over_the_list_hides_the_marks_under_it_and_only_those() {
+        let Some(folder) = bench_visit() else {
+            return;
+        };
+        let Ok(panels) = std::fs::read_dir(folder.join("panels")) else {
+            return;
+        };
+        let panels: Vec<std::path::PathBuf> = panels.flatten().map(|entry| entry.path()).collect();
+        let labels: serde_json::Value = serde_json::from_str(&std::fs::read_to_string(folder.join("labels.json")).unwrap_or_default()).unwrap_or_default();
+        let shots: Vec<(u64, std::path::PathBuf)> = std::fs::read_dir(folder.join("pictures")).into_iter().flatten().flatten().filter_map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.contains("-shot-") { Some((name.split('-').next()?.parse().ok()?, entry.path())) } else { None }
+        }).collect();
+        let steps = visit(&folder);
+        let mut replay = Replay::new(&folder, steps[0].0);
+        let mut steps = steps.iter().peekable();
+        // The panel as the game draws it, cut out of its capture.
+        let (panel_box, panel_size) = ((168usize, 228usize), (594usize, 1064usize));
+        let cut = |path: &Path| -> Vec<u8> {
+            let (pixels, width, _) = strip_pixels(path);
+            (0..panel_size.1).flat_map(|y| { let at = ((panel_box.1 + y) * width as usize + panel_box.0) * 4; pixels[at..at + panel_size.0 * 4].to_vec() }).collect()
+        };
+        let lay = |base: &[u8], width: usize, height: usize, panel: &[u8], (left, top): (i32, i32), part: (usize, usize)| -> Vec<u8> {
+            let mut out = base.to_vec();
+            for y in 0..panel_size.1 {
+                for x in part.0..part.1 {
+                    let (sx, sy) = (left + x as i32, top + y as i32);
+                    if sx >= 0 && sy >= 0 && (sx as usize) < width && (sy as usize) < height {
+                        let (to, from) = ((sy as usize * width + sx as usize) * 4, (y * panel_size.0 + x) * 4);
+                        out[to..to + 4].copy_from_slice(&panel[from..from + 4]);
+                    }
+                }
+            }
+            out
+        };
+        let mut names: Vec<(&String, u64)> = labels.as_object().into_iter().flatten().filter_map(|(name, label)| Some((name, label["at"].as_u64()?))).collect();
+        names.sort_by_key(|(_, at)| *at);
+        let (mut cases, mut hidden_total) = (0, 0);
+        for (name, at) in names.iter().filter(|(name, _)| name.ends_with("_0")) {
+            while let Some((when, step)) = steps.next_if(|(when, _)| when <= at) {
+                replay.play(*when, step);
+            }
+            let (Some(market), Some((_, shot))) = (replay.market, shots.iter().min_by_key(|(when, _)| when.abs_diff(at + 300))) else {
+                continue;
+            };
+            // Every item of the open lists waiting: a mark on every row recognised.
+            for category in replay.marks.categories() {
+                replay.marks.waiting(category, replay.marks.showable_of(category));
+            }
+            let (base, width, height) = strip_pixels(shot);
+            let (width, height) = (width as usize, height as usize);
+            let at_ = |offset: f32| (offset * market.scale).round() as i32;
+            let strip = (market.x + at_(locator::ROW_LEFT) - 2, market.y + at_(locator::LIST_TOP) - 2, at_(84.0) as u32, (at_(locator::LIST_BOTTOM - locator::LIST_TOP) + 5) as u32);
+            let edge_strip = (market.x + at_(locator::EDGE_COLUMN) - 1, strip.1, 3u32, strip.3);
+            let crop = |pixels: &[u8], (left, top, w, h): (i32, i32, u32, u32)| -> Vec<u8> {
+                (0..h as i32).flat_map(|y| { let at = (((top + y) as usize) * width + left as usize) * 4; pixels[at..at + w as usize * 4].to_vec() }).collect()
+            };
+            let start = Instant::now();
+            let mut list = List::new(start);
+            let mut clock = start;
+            // Each picture as the screen side takes it: the marks worked out at once (`rest`: a
+            // beat later, once the list has rested).
+            let mut frame = |list: &mut List, pixels: &[u8], marks: &Marks, rest: bool| -> ListMarks {
+                let mut rows = rows(&crop(pixels, strip), strip, &market);
+                edge(&mut rows, &crop(pixels, edge_strip), edge_strip, &market);
+                clock += Duration::from_millis(200);
+                list.seen(rows, clock);
+                let mut texts = |rows: &[Row]| texts_on(rows, &market, (0, 0, pixels, width as u32, height as u32)).unwrap_or_else(|| vec![None; rows.len()]);
+                super::marks(&market, marks, list, None, clock + if rest { SETTLED } else { Duration::ZERO }, &mut texts)
+            };
+            let before = frame(&mut list, &base, &replay.marks, true);
+            if before.marks.is_empty() {
+                continue;
+            }
+            let row_left = market.x + at_(locator::ROW_LEFT);
+            // A plain window too, as light as the list's own rows: what lies over the rows'
+            // column then runs them together.
+            let plain: Vec<u8> = (0..panel_size.0 * panel_size.1).flat_map(|_| [88u8, 61, 58, 255]).collect();
+            let windows: Vec<(String, Vec<u8>)> = panels.iter().map(|path| (path.display().to_string(), cut(path))).chain([("a plain window".to_owned(), plain)]).collect();
+            for (panel_path, panel) in &windows {
+                let panel = panel.clone();
+                // Over the rows' left side, then lower down, then over their right side only.
+                for (place, part) in [((row_left - 300, market.y + at_(300.0)), (0, panel_size.0)), ((row_left - 300, market.y + at_(locator::LIST_TOP)), (0, panel_size.0)), ((row_left - 300, market.y + at_(520.0)), (0, panel_size.0)), ((row_left + at_(560.0), market.y + at_(240.0)), (0, panel_size.0))] {
+                    let covered = lay(&base, width, height, &panel, place, part);
+                    let shown = frame(&mut list, &covered, &replay.marks, false);
+                    cases += 1;
+                    assert!(!shown.moving, "{name}: the list is taken as moving under a window");
+                    let (left, top, right, bottom) = (place.0, place.1, place.0 + panel_size.0 as i32, place.1 + panel_size.1 as i32);
+                    for mark in &shown.marks {
+                        let bar = mark.x < right && mark.x + 5 > left;
+                        let gain = mark.x + mark.width - 56 < right && mark.x + mark.width - 12 > left;
+                        let rows_under = mark.y < bottom && mark.y + mark.height > top;
+                        assert!(!(rows_under && (bar || gain)), "{name}, {panel_path}: a mark at {} drawn over the window {:?}", mark.y, (left, top, right, bottom));
+                    }
+                    // The rows it leaves wholly in sight keep their marks as they were.
+                    for mark in before.marks.iter().filter(|mark| mark.y + mark.height <= top || mark.y >= bottom) {
+                        assert!(shown.marks.contains(mark), "{name}, {panel_path}: the mark at {} left though its row is in sight", mark.y);
+                    }
+                    hidden_total += before.marks.len() - shown.marks.len();
+                    // Taken away: every mark back at once.
+                    let again = frame(&mut list, &base, &replay.marks, false);
+                    assert!(!again.moving && again.marks == before.marks, "{name}: the marks did not all come back at once: {:?} then {:?}", before.marks.iter().map(|mark| (mark.y, mark.items.clone())).collect::<Vec<_>>(), again.marks.iter().map(|mark| (mark.y, mark.items.clone())).collect::<Vec<_>>());
+                }
+            }
+        }
+        eprintln!("{cases} windows laid over the list, {hidden_total} marks hidden under them");
+        assert!(cases == 0 || hidden_total > 0);
     }
 
     /// Panels of items opened at the creatures' marketplace (mounts, pets), captured during

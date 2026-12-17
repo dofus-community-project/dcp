@@ -3,6 +3,14 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.5.2
+
+- Quand une fenêtre du jeu passe par-dessus la liste de l'HDV (le cours du marché, la fiche d'un
+  objet, l'inventaire, un menu, une bulle d'info), les pastilles des lignes qu'elle cache ne se
+  dessinent plus par-dessus elle : elles s'effacent dessous et reviennent dès qu'elle se ferme ou
+  se déplace. Celles des lignes restées en vue ne bougent pas et ne clignotent pas. Le cercle
+  autour du bouton du cours des ventes s'en va lui aussi dès que quelque chose le couvre.
+
 ## 0.5.1
 
 - À l'HDV des créatures (Dragodindes, Muldos, Volkornes, familiers), les sosies sont nommés dès

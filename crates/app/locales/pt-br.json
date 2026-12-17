@@ -297,7 +297,7 @@
         "why": [
           "Enquanto você joga, seu jogo recebe os personagens presentes no seu mapa. O programa guarda o nível e a classe deles: é isso que permite ao site dizer quantos jogadores um servidor tem, de quais classes, de quais níveis.",
           "O que sai, a cada 10 minutos: seu servidor, seus minutos de jogo, e para cada personagem encontrado o nível, a classe e um código que evita contá-lo duas vezes. Nunca o nome, a guilda, nem o que ele diz.",
-          "Em troca: 5 pontos por hora de jogo, sem limite por dia. Os minutos se somam de uma sessão para outra.",
+          "Em troca: 5 pontos por hora de jogo, sem limite por dia. Uma hora conta quando seu jogo está rodando de verdade, com seu personagem conectado. Os minutos se somam de uma sessão para outra.",
           "Desligado: nada é anotado, nada sai, e você não ganha mais esses pontos."
         ]
       },
@@ -341,7 +341,7 @@
         "what": "Instaladas na abertura, nunca no meio de uma sessão.",
         "why": [
           "A cada abertura, o programa vê se existe uma nova versão. Se existir, ele a baixa, fecha e reabre atualizado, antes de fazer qualquer coisa. Leva menos de um minuto.",
-          "Depois ele confere a cada hora. Se o Dofus estiver fechado, ele se atualiza do mesmo jeito. Se você estiver jogando, nada reinicia: uma faixa no alto do início avisa você, e a atualização acontece na próxima abertura ou quando você clicar.",
+          "Depois ele confere a cada dez minutos. Se o Dofus estiver fechado, ele se atualiza do mesmo jeito. Se você estiver jogando, nada reinicia: uma faixa no alto do início avisa você, e a atualização acontece na próxima abertura ou quando você clicar.",
           "Desligado: a faixa avisa você, e é você quem clica. Uma atualização obrigatória continua obrigatória."
         ]
       }

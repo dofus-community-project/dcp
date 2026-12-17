@@ -297,7 +297,7 @@
         "why": [
           "While you play, your game receives the characters present on your map. The app keeps their level and class: that's what lets the site say how many players a server has, which classes, which levels.",
           "What goes out, every 10 minutes: your server, your minutes of play, and for each character seen its level, its class and a code that avoids counting it twice. Never its name, its guild, or what it says.",
-          "In return: 5 points per hour played, with no daily limit. Minutes add up from one session to the next.",
+          "In return: 5 points per hour played, with no daily limit. An hour counts when your game is really running, with your character logged in. Minutes add up from one session to the next.",
           "Switched off: nothing is logged, nothing goes out, and you no longer earn these points."
         ]
       },
@@ -341,7 +341,7 @@
         "what": "Installed at startup, never in the middle of a session.",
         "why": [
           "Each time it starts, the app checks whether there's a new version. If there is, it downloads it, closes and restarts up to date, before doing anything else. It takes less than a minute.",
-          "After that it checks every hour. If Dofus is closed, it updates the same way. If you're playing, nothing restarts: a banner at the top of Home lets you know, and the update happens at the next startup or when you click.",
+          "After that it checks every ten minutes. If Dofus is closed, it updates the same way. If you're playing, nothing restarts: a banner at the top of Home lets you know, and the update happens at the next startup or when you click.",
           "Switched off: the banner lets you know, and you're the one who clicks. A required update stays required."
         ]
       }

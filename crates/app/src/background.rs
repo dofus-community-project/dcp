@@ -5,11 +5,17 @@
 //!
 //! - the time played: for each clock hour and game server, the minutes during which the game
 //!   said something. Sixty of them, even over several sessions, earn five points; the service
-//!   does the sum. There is no cap per day;
+//!   does the sum. There is no cap per day. The service only counts the minutes of an hour
+//!   once a character met in that hour, on that server, has reached it;
 //! - the characters met: those who are where the player arrives and those who come by. Of
 //!   each, its level and what it looks like (the numbers the game draws it from, which say
 //!   its class), and a mark that stands for it. Its name, its guild and everything else the game says of it stay here. This is
 //!   what lets the site say how many players a server has, of which classes and levels.
+//!
+//! The player's own character is one of them: the game lists it on every map the player
+//! arrives on. An hour spent without changing maps has no such list, so the character played
+//! is noted again, as it was last listed, at the start of each hour in which the game talks
+//! (see `Played`): a quiet hour of play counts like any other.
 //!
 //! The mark of a character is worked out here from the number the game gives it: the number
 //! itself is never sent. Two players who meet the same character send the same mark, so that
@@ -29,9 +35,9 @@ use protocol::Value;
 use serde::{Deserialize, Serialize};
 use sha1::{Digest, Sha1};
 
-/// Clock hours kept while they wait to be told: beyond three days the service no longer
+/// Clock hours kept while they wait to be told: beyond two days the service no longer
 /// takes them.
-const KEPT_HOURS: u64 = 72;
+const KEPT_HOURS: u64 = 48;
 /// Characters noted in one clock hour on one server, at most: far more than a player meets.
 const SEEN_AT_MOST: usize = 5000;
 const TELL_EVERY: Duration = Duration::from_secs(600);
@@ -79,6 +85,43 @@ fn mark(server: u32, identifier: u64) -> String {
     digest[..12].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// The character a connection plays, as the map lists tell it. The game lists the player's
+/// own character on every map the player arrives on: it is the one character found in all the
+/// lists of that connection. Nothing else is needed, and nothing else is listened to for it.
+/// While several remain (characters that travel together), none is taken.
+#[derive(Debug, Default, Clone)]
+pub struct Played {
+    /// The characters found in every list so far, as last listed; none before the first list.
+    with: Option<Vec<Seen>>,
+}
+
+impl Played {
+    /// The player has arrived on a map, where the game lists these characters.
+    pub fn arrived(&mut self, server: u32, content: &Value) {
+        self.listed(Seen::read_all(server, content));
+    }
+
+    fn listed(&mut self, here: Vec<Seen>) {
+        if here.is_empty() {
+            return;
+        }
+        let still: Vec<Seen> = match &self.with {
+            Some(with) => here.iter().filter(|seen| with.iter().any(|kept| kept.mark == seen.mark)).cloned().collect(),
+            None => Vec::new(),
+        };
+        // Nobody is left: another character is played on this connection, it starts again.
+        self.with = Some(if still.is_empty() { here } else { still });
+    }
+
+    /// The character played, once the lists leave no doubt.
+    pub fn one(&self) -> Option<&Seen> {
+        match self.with.as_deref() {
+            Some([one]) => Some(one),
+            _ => None,
+        }
+    }
+}
+
 /// One clock hour on one game server.
 #[derive(Debug, Default, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -117,14 +160,20 @@ impl Noted {
         &mut self.slices[at]
     }
 
-    /// The game said something. True when a minute was added.
-    fn heard(&mut self, server: u32, unix_ms: u64) -> bool {
+    /// The game said something, on a connection that plays `played` as far as is known. True
+    /// when a minute was added. An hour with no character noted yet gets the one played: at
+    /// the start of each hour, or as soon as it is known.
+    fn heard(&mut self, server: u32, unix_ms: u64, played: Option<&Seen>) -> bool {
         let (minute, slice) = (unix_ms / 60_000, self.slice(server, unix_ms));
         if minute <= slice.minute {
             return false;
         }
         slice.minute = minute;
         slice.minutes += 1;
+        if let Some(played) = played.filter(|_| slice.known.is_empty()) {
+            slice.known.insert(played.mark.clone());
+            slice.seen.push(played.clone());
+        }
         true
     }
 
@@ -181,16 +230,24 @@ impl Background {
         Self { noted: Arc::new(Mutex::new(noted)), file }
     }
 
-    /// The game has just said something on `server`.
-    pub fn heard(&self, server: u32, unix_ms: u64) {
+    /// The game has just said something on `server`, on a connection that plays `played` as
+    /// far as is known. Signed out, or with the switch off, nothing is noted.
+    pub fn heard(&self, chosen: &crate::settings::Settings, server: u32, unix_ms: u64, played: Option<&Seen>) {
+        if !chosen.notes_background() {
+            return;
+        }
         let mut noted = self.noted.lock().expect("background");
-        if noted.heard(server, unix_ms) {
+        if noted.heard(server, unix_ms, played) {
             self.save(&noted);
         }
     }
 
     /// Characters are where the player is: just arrived, or already there when the player came.
-    pub fn saw(&self, server: u32, unix_ms: u64, content: &Value) {
+    /// Signed out, or with the switch off, nothing is noted.
+    pub fn saw(&self, chosen: &crate::settings::Settings, server: u32, unix_ms: u64, content: &Value) {
+        if !chosen.notes_background() {
+            return;
+        }
         let met = Seen::read_all(server, content);
         if !met.is_empty() {
             let mut noted = self.noted.lock().expect("background");
@@ -295,6 +352,15 @@ mod tests {
         Seen { mark: mark.to_owned(), skins: vec![91], rank: [72, 200, 3] }
     }
 
+    fn signed_in() -> crate::settings::Settings {
+        crate::settings::Settings { token: "held".to_owned(), ..crate::settings::Settings::default() }
+    }
+
+    /// The marks of what there is to tell, hour by hour (counted from `START`).
+    fn marks_told(noted: &Noted) -> Vec<(u64, u32, Vec<String>)> {
+        noted.to_tell().iter().map(|told| (told.hour - START / 3_600_000, told.minutes, told.seen.iter().map(|seen| seen.mark.clone()).collect())).collect()
+    }
+
     fn varint(mut value: u64) -> Vec<u8> {
         let mut out = Vec::new();
         loop {
@@ -357,9 +423,9 @@ mod tests {
         let mut noted = Noted::default();
         // A message every second for ninety minutes on one server, the last thirty also on another.
         for second in 0..90 * 60 {
-            noted.heard(290, START + second * 1000);
+            noted.heard(290, START + second * 1000, None);
             if second >= 60 * 60 {
-                noted.heard(294, START + second * 1000 + 1);
+                noted.heard(294, START + second * 1000 + 1, None);
             }
         }
         let told = noted.to_tell();
@@ -382,12 +448,12 @@ mod tests {
     fn what_the_service_took_is_not_told_again_and_what_came_since_is() {
         let mut noted = Noted::default();
         for minute in 0..10 {
-            noted.heard(290, START + minute * 60_000);
+            noted.heard(290, START + minute * 60_000, None);
         }
         noted.saw(290, START, someone("a"));
         let first = noted.to_tell();
         // More happens while the first telling is on its way.
-        noted.heard(290, START + 10 * 60_000);
+        noted.heard(290, START + 10 * 60_000, None);
         noted.saw(290, START + 10 * 60_000, someone("b"));
         noted.told(&first, START / 3_600_000);
         let second = noted.to_tell();
@@ -412,7 +478,7 @@ mod tests {
     #[test]
     fn only_marks_numbers_and_minutes_are_told() {
         let mut noted = Noted::default();
-        noted.heard(290, START);
+        noted.heard(290, START, None);
         noted.saw(290, START, someone("a"));
         let told = serde_json::json!({ "hours": noted.to_tell() }).to_string();
         assert_eq!(told, format!(r#"{{"hours":[{{"hour":{},"minutes":1,"seen":[{{"mark":"a","rank":[72,200,3],"skins":[91]}}],"server":290}}]}}"#, START / 3_600_000));
@@ -424,12 +490,112 @@ mod tests {
         let _ = fs::remove_file(&file);
         let background = Background::open(Some(file.clone()));
         for minute in 0..5 {
-            background.heard(290, START + minute * 60_000);
+            background.heard(&signed_in(), 290, START + minute * 60_000, None);
         }
         let again = Background::open(Some(file.clone()));
         assert_eq!(again.noted.lock().expect("background").to_tell()[0].minutes, 5);
         again.forget();
         assert!(Background::open(Some(file.clone())).noted.lock().expect("background").to_tell().is_empty());
         let _ = fs::remove_file(&file);
+    }
+
+    #[test]
+    fn the_character_played_is_the_one_found_in_every_map_list_of_its_connection() {
+        let definitions = protocol::Definitions::parse(protocol::BUNDLED).expect("bundled definitions are valid");
+        let listed = |actor: Vec<u8>| bytes(14, &actor[2..]);
+        let map = |players: &[(u64, u64)]| {
+            let actors: Vec<u8> = players.iter().flat_map(|&(identifier, level)| listed(player(identifier, 91, level))).collect();
+            let message = [number(11, 84_805_897), actors, listed(monster()), number(15, 178)].concat();
+            let found = definitions.recognise(protocol::Direction::In, &message).expect("recognised");
+            assert_eq!(found.name, "map_actors");
+            found.content
+        };
+        let mut played = Played::default();
+        assert_eq!(played.one(), None);
+        // The first map has three players on it: any of them could be the one played.
+        played.arrived(290, &map(&[(7, 150), (8, 60), (9, 200)]));
+        assert_eq!(played.one(), None);
+        // The next one leaves no doubt. It is kept as last listed: a level gained shows.
+        played.arrived(290, &map(&[(10, 33), (7, 151)]));
+        assert_eq!(played.one(), Some(&Seen { mark: mark(290, 7), skins: vec![91, 4543], rank: [72, 151, 3] }));
+        played.arrived(290, &map(&[(7, 151), (11, 90)]));
+        assert_eq!(played.one().map(|seen| seen.mark.clone()), Some(mark(290, 7)));
+        // Another character is played on this connection: it starts again from its first map.
+        played.arrived(290, &map(&[(12, 80), (13, 20)]));
+        assert_eq!(played.one(), None);
+        played.arrived(290, &map(&[(12, 80)]));
+        assert_eq!(played.one().map(|seen| seen.mark.clone()), Some(mark(290, 12)));
+        // Two characters that go everywhere together: neither is taken for the one played.
+        let mut together = Played::default();
+        together.arrived(290, &map(&[(20, 200), (21, 200), (22, 5)]));
+        together.arrived(290, &map(&[(21, 200), (20, 200)]));
+        assert_eq!(together.one(), None);
+    }
+
+    #[test]
+    fn an_hour_with_the_game_talking_and_no_list_still_carries_the_character_played_once() {
+        let mut noted = Noted::default();
+        let me = someone("me");
+        // Two hours and a half without changing maps, the game talking every second.
+        for second in 0..150 * 60 {
+            noted.heard(290, START + second * 1000, Some(&me));
+        }
+        let me_once = vec!["me".to_owned()];
+        assert_eq!(marks_told(&noted), vec![(0, 60, me_once.clone()), (1, 60, me_once.clone()), (2, 30, me_once.clone())]);
+        // Told, it is not told again within the hour.
+        let told = noted.to_tell();
+        noted.told(&told, START / 3_600_000 + 2);
+        noted.heard(290, START + 150 * 60_000, Some(&me));
+        assert_eq!(marks_told(&noted), vec![(2, 31, Vec::new())]);
+        // An hour that already has a character met needs nothing more.
+        let mut noted = Noted::default();
+        noted.saw(290, START, someone("b"));
+        noted.heard(290, START, Some(&me));
+        assert_eq!(marks_told(&noted), vec![(0, 1, vec!["b".to_owned()])]);
+        // Minutes noted before the character played is known: it comes with the next minute.
+        let mut noted = Noted::default();
+        for minute in 0..5 {
+            noted.heard(290, START + minute * 60_000, None);
+        }
+        assert_eq!(marks_told(&noted), vec![(0, 5, Vec::new())]);
+        noted.heard(290, START + 5 * 60_000, Some(&me));
+        noted.heard(290, START + 6 * 60_000, Some(&me));
+        assert_eq!(marks_told(&noted), vec![(0, 7, me_once)]);
+    }
+
+    #[test]
+    fn nothing_is_noted_while_the_game_is_silent() {
+        let mut noted = Noted::default();
+        let me = someone("me");
+        // Known, and silent: nothing at all.
+        assert!(noted.to_tell().is_empty());
+        // The game talks in the first hour and the fourth: nothing of the two in between.
+        noted.heard(290, START, Some(&me));
+        noted.heard(290, START + 3 * 3_600_000 + 60_000, Some(&me));
+        assert_eq!(marks_told(&noted), vec![(0, 1, vec!["me".to_owned()]), (3, 1, vec!["me".to_owned()])]);
+    }
+
+    #[test]
+    fn signed_out_or_switched_off_nothing_is_noted() {
+        let me = someone("me");
+        let definitions = protocol::Definitions::parse(protocol::BUNDLED).expect("bundled definitions are valid");
+        let arriving = definitions.recognise(protocol::Direction::In, &player(7, 91, 150)).expect("recognised");
+        let signed_out = crate::settings::Settings { token: String::new(), ..signed_in() };
+        let switched_off = crate::settings::Settings { share_background: false, ..signed_in() };
+        let setting_up = crate::settings::Settings { welcoming: true, ..signed_in() };
+        for chosen in [signed_out, switched_off, setting_up] {
+            // The map lists are not even listened to: the character played is never known.
+            assert!(!chosen.listens_to("map_actors") && !chosen.listens_to("character_seen"));
+            let background = Background::open(None);
+            for minute in 0..90 {
+                background.heard(&chosen, 290, START + minute * 60_000, Some(&me));
+            }
+            background.saw(&chosen, 290, START, &arriving.content);
+            assert!(background.noted.lock().expect("background").to_tell().is_empty());
+        }
+        let background = Background::open(None);
+        background.heard(&signed_in(), 290, START, Some(&me));
+        background.saw(&signed_in(), 290, START, &arriving.content);
+        assert_eq!(background.noted.lock().expect("background").to_tell()[0].seen.len(), 2);
     }
 }

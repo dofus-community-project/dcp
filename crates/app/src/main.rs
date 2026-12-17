@@ -935,11 +935,13 @@ struct Client {
     program: Option<u32>,
     /// What tells this character's notes from another's, without saying who it is (see `personal::Sources`).
     source: String,
+    /// The character played, as the map lists tell it, for the background sharing (see `background::Played`).
+    played: background::Played,
 }
 
 impl Default for Client {
     fn default() -> Self {
-        Self { session: contribute::Session::default(), owned: HashMap::new(), selling: selling::Selling::default(), kamas: None, heard: Instant::now(), program: None, source: personal::Sources::passing() }
+        Self { session: contribute::Session::default(), owned: HashMap::new(), selling: selling::Selling::default(), kamas: None, heard: Instant::now(), program: None, source: personal::Sources::passing(), played: background::Played::default() }
     }
 }
 
@@ -1104,10 +1106,13 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                 continue;
             };
             let server = servers.at(*record.server.ip());
-            // The game is running and the player is signed in: this minute counts as played.
-            let noting = replayed.is_none() && !replaying && chosen.get().notes_background();
+            // The game is running: this minute counts as played (signed in, with the switch on:
+            // see `background`), with the character this connection plays when the map lists
+            // have told it.
+            let noting = replayed.is_none() && !replaying;
             if let (true, Some(server)) = (noting, server) {
-                behind.heard(server, record.unix_ms);
+                let played = clients.get(&(*record.server.ip(), record.client)).and_then(|client| client.played.one());
+                behind.heard(&chosen.get(), server, record.unix_ms, played);
             }
             // A fight under way, or a dungeon being crossed: what is kept, and what may leave of
             // it, is decided there (see `fights`, and `shapes` just after an update of the game).
@@ -1165,10 +1170,14 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                 interest.note(&found.name);
                 let tools = chosen.get();
                 // A character arrived where the player is: noted for the background sharing,
-                // and of no use to anything else.
+                // and of no use to anything else. The list of a map the player arrives on also
+                // tells which character this connection plays.
                 if found.name == "character_seen" || found.name == "map_actors" {
                     if let (true, Some(server)) = (noting, server) {
-                        behind.saw(server, record.unix_ms, &found.content);
+                        behind.saw(&tools, server, record.unix_ms, &found.content);
+                        if found.name == "map_actors" {
+                            client.played.arrived(server, &found.content);
+                        }
                     }
                 }
                 // The character this connection plays, when the game has just said so.

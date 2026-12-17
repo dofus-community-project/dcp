@@ -1,6 +1,6 @@
 //! Newer versions of the application.
 //!
-//! The application looks as soon as it starts, and then every hour, at the releases published
+//! The application looks as soon as it starts, and then every ten minutes, at the releases published
 //! with its source code, and asks the site which version is the oldest it still takes. The
 //! same answer says which messages of the game make a fight, by version of the game: they are
 //! handed to `fights`.
@@ -39,7 +39,7 @@ use tauri_plugin_updater::UpdaterExt;
 /// shows an opening screen until that first look is over (it asks where things stand when it
 /// loads, so nothing is missed if it comes up a little later).
 const FIRST_LOOK: Duration = Duration::from_millis(300);
-const LOOK_EVERY: Duration = Duration::from_secs(3600);
+const LOOK_EVERY: Duration = Duration::from_secs(600);
 
 /// What is known of newer versions, for the window.
 #[derive(Debug, Clone, PartialEq, Serialize)]

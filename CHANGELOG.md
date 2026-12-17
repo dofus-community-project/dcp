@@ -3,6 +3,19 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.5.3
+
+- Le logiciel regarde toutes les dix minutes s'il existe une nouvelle version, au lieu de toutes les
+  heures : le bandeau « Nouvelle version » arrive vite après une sortie.
+- Collecte de fond : une heure de jeu passée sans changer de carte compte maintenant comme les
+  autres (seul dans ta maison, posté au même endroit, un long combat). Le site ne compte une heure
+  que si un personnage croisé pendant cette heure lui arrive ; ton propre personnage, que le jeu
+  met dans la liste de chaque carte où tu arrives, est donc noté encore au début de chaque heure
+  où ton jeu tourne. Rien de nouveau n'est écouté ni envoyé : son niveau, son apparence et son
+  code, comme à chaque carte.
+- Ce qui n'est pas encore parti de la collecte de fond reste 48 heures sur ton PC, au lieu de
+  72 : le site ne prend pas plus ancien.
+
 ## 0.5.2
 
 - Quand une fenêtre du jeu passe par-dessus la liste de l'HDV (le cours du marché, la fiche d'un

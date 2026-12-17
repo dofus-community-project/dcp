@@ -71,7 +71,7 @@ Ce que tu partages, avec un interrupteur pour chaque ligne :
 
 - les prix que tu vois à l'HDV : annonces d'un objet (prix et jets ; pour un familier ou une monture, aussi son niveau et son expérience), cours des ventes, liste d'une catégorie, prix moyens du jour ;
 - tes résultats de forgemagie : l'objet posé à l'atelier, la rune, le résultat.
-- la collecte de fond : toutes les 10 minutes, tes minutes de jeu par serveur, et pour chaque personnage que ton jeu a croisé sur ta carte son niveau, les numéros de son apparence (qui disent sa classe) et un code calculé sur ton PC qui évite de le compter deux fois. Son nom, sa guilde et le numéro que le jeu lui donne ne partent pas. C'est ce qui donne les 5 points par heure de jeu (`crates/app/src/background.rs`).
+- la collecte de fond : toutes les 10 minutes, tes minutes de jeu par serveur, et pour chaque personnage que ton jeu a croisé sur ta carte son niveau, les numéros de son apparence (qui disent sa classe) et un code calculé sur ton PC qui évite de le compter deux fois. Son nom, sa guilde et le numéro que le jeu lui donne ne partent pas. Ton propre personnage en fait partie : le jeu le met dans la liste de chaque carte où tu arrives, et le logiciel le note encore au début de chaque heure où ton jeu tourne (il le reconnaît : c'est celui qui est dans toutes les listes de ce jeu), pour qu'une heure passée sans changer de carte compte aussi. C'est ce qui donne les 5 points par heure de jeu : le site compte une heure quand un personnage croisé pendant cette heure lui est arrivé (`crates/app/src/background.rs`).
 
 Chaque envoi porte le serveur de jeu et l'heure. Du message du jeu, seuls les champs nommés dans `definitions/messages.json` partent, tels que le jeu les a écrits : le logiciel ne calcule rien à la place.
 
@@ -105,7 +105,7 @@ Les questions posées au site pour l'affichage en jeu, tant que cet affichage es
 
 Pour le compte : une demande de connexion, qui ne dit rien de toi et ouvre le site dans ton navigateur, sur sa page de connexion dans la langue du logiciel (`/fr/lier`, `/en/link`…) ; une fois que tu as confirmé sur le site, le logiciel reçoit un accès propre à cet appareil et l'adresse de ton compte, pour l'afficher. Cet accès part avec tout ce qui part de ton jeu (partages, collecte de fond, combats, notes de tes outils) et avec chaque question posée pour l'affichage en jeu : c'est ce qui dit au site que c'est toi. Il ne part pas avec les téléchargements du paragraphe suivant.
 
-Au démarrage, le logiciel télécharge du site la liste des objets et les empreintes de leurs icônes, pour reconnaître les lignes de l'HDV. Quand il ne parle pas français, il télécharge aussi les noms des objets dans sa langue (`/v1/items/order?lang=en`, par exemple), pour les afficher dans le journal : la langue choisie est tout ce que cette demande dit de toi. Pour les mises à jour, il lit `latest.json` sur la page des versions de ce dépôt. Au démarrage puis toutes les heures, il demande au site la plus ancienne version acceptée et la liste des messages d'un combat (`/v1/software`), et, si « Mes combats » est allumé, la liste des cartes de donjon (`/v1/dungeons/maps`). Rien de toi n'est envoyé dans ces cas.
+Au démarrage, le logiciel télécharge du site la liste des objets et les empreintes de leurs icônes, pour reconnaître les lignes de l'HDV. Quand il ne parle pas français, il télécharge aussi les noms des objets dans sa langue (`/v1/items/order?lang=en`, par exemple), pour les afficher dans le journal : la langue choisie est tout ce que cette demande dit de toi. Pour les mises à jour, il lit `latest.json` sur la page des versions de ce dépôt. Au démarrage puis toutes les dix minutes, il demande au site la plus ancienne version acceptée et la liste des messages d'un combat (`/v1/software`), et, si « Mes combats » est allumé, la liste des cartes de donjon (`/v1/dungeons/maps`). Rien de toi n'est envoyé dans ces cas.
 
 Tout ce qui part s'affiche dans le logiciel, ligne par ligne : « Journal », en bas de la fenêtre. L'accueil en donne le compte du jour, famille par famille ; ce compte est fait sur ton PC, à partir de ce journal. Le fichier du journal (`shared.log`) garde 30 jours de lignes ; il est alors mis de côté (`shared.earlier.log`, à la place du précédent) et un nouveau commence. Il reste donc entre 30 et 60 jours sur ton PC, jamais plus.
 
@@ -122,7 +122,7 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | `fights` | les combats qui attendent de partir | 20 combats, 24 Mo |
 | `workshop.jsonl` | ce que l'atelier de forgemagie a dit, réduit comme ce qui part : ton historique, qui ne part pas | 40 000 messages (deux par rune), les plus anciens effacés d'abord |
 | `forge.jsonl` | les runes que tu as passées, tirées de ces messages | 20 000 runes, les plus anciennes effacées d'abord |
-| `background.json` | la collecte de fond pas encore envoyée | 72 heures, 5 000 personnages par heure et par serveur |
+| `background.json` | la collecte de fond pas encore envoyée | 48 heures (le site ne prend pas plus ancien), 5 000 personnages par heure et par serveur |
 | `hosts.json` | l'adresse des serveurs de jeu absents des définitions | une ligne par serveur de jeu |
 | `settings.json`, `settings.unread.json` | tes réglages, et au plus une copie de réglages illisibles | deux fichiers |
 | `items.json`, `items.<langue>.json`, `icons.json`, `icons-learnt.json`, `writing-learnt.json`, `tally.json`, `source.salt` | la liste des objets, leurs noms dans la langue du logiciel (si ce n'est pas le français), les empreintes d'icônes, la largeur en pixels du nom et du niveau des lignes de l'HDV déjà reconnues, et la forme des lettres telles que le jeu les dessine (pour départager deux objets à la même icône), ton compte de points local, un sel | remplacés, jamais allongés ; `icons-learnt.json` : une entrée par objet du jeu au plus ; `writing-learnt.json` : 2 000 objets au plus, 200 lettres par taille d'interface et 4 tailles au plus |
@@ -164,7 +164,7 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 
 ## Les mises à jour
 
-Le logiciel regarde dès son lancement, puis toutes les heures, s'il existe une version plus récente sur la page des versions de ce dépôt. Il demande aussi au site quelle est la plus ancienne version qu'il accepte encore.
+Le logiciel regarde dès son lancement, puis toutes les dix minutes, s'il existe une version plus récente sur la page des versions de ce dépôt. Il demande aussi au site quelle est la plus ancienne version qu'il accepte encore.
 
 - Au lancement, une nouvelle version s'installe avant toute autre chose : le logiciel se ferme, l'installeur tourne sans rien demander, le logiciel se relance. Il vient de s'ouvrir, rien n'est interrompu. Un interrupteur, « Mises à jour automatiques », l'éteint.
 - Ensuite, elle s'installe de la même façon seulement si Dofus est fermé. Pendant que tu joues, rien ne redémarre : un bandeau en haut de l'accueil te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.

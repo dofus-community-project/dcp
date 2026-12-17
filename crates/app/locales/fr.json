@@ -297,7 +297,7 @@
         "why": [
           "Pendant que tu joues, ton jeu reçoit les personnages présents sur ta carte. Le logiciel en retient le niveau et la classe : c'est ce qui permet au site de dire combien de joueurs a un serveur, de quelles classes, de quels niveaux.",
           "Ce qui part, toutes les 10 minutes : ton serveur, tes minutes de jeu, et pour chaque personnage croisé son niveau, sa classe et un code qui évite de le compter deux fois. Jamais son nom, sa guilde, ni ce qu'il dit.",
-          "En échange : 5 points par heure de jeu, sans limite par jour. Les minutes s'additionnent d'une séance à l'autre.",
+          "En échange : 5 points par heure de jeu, sans limite par jour. Une heure compte quand ton jeu tourne vraiment, avec ton personnage connecté. Les minutes s'additionnent d'une séance à l'autre.",
           "Éteint : rien n'est noté, rien ne part, et tu ne gagnes plus ces points."
         ]
       },
@@ -341,7 +341,7 @@
         "what": "Installées au lancement, jamais au milieu d'une session.",
         "why": [
           "À chaque lancement, le logiciel regarde s'il existe une nouvelle version. S'il y en a une, il la télécharge, se ferme et se relance à jour, avant de faire quoi que ce soit. Ça prend moins d'une minute.",
-          "Ensuite il regarde toutes les heures. Si Dofus est fermé, il se met à jour de la même façon. Si tu joues, rien ne redémarre : un bandeau en haut de l'accueil te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.",
+          "Ensuite il regarde toutes les dix minutes. Si Dofus est fermé, il se met à jour de la même façon. Si tu joues, rien ne redémarre : un bandeau en haut de l'accueil te prévient, et la mise à jour se fait au prochain lancement ou quand tu cliques.",
           "Éteint : le bandeau te prévient, et c'est toi qui cliques. Une mise à jour obligatoire reste obligatoire."
         ]
       }

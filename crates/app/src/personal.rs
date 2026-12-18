@@ -17,13 +17,20 @@
 //! takes, with the player's access, and are removed once it has confirmed them. A service
 //! that does not know them yet is asked again an hour later: nothing is sent to it meanwhile,
 //! and nothing is shown as an error. Turning a tool off drops what was waiting for it.
+//!
+//! Each note carries the mark of the character it is about (`Sources`), and the version of the
+//! game when it is known. A note heard before the game has said which character was chosen
+//! waits for it (`Stamp`); a mark is kept for each connection still open, so that the
+//! application started again in the middle of a session keeps it (`Connections`).
 
 use std::collections::HashMap;
 use std::fs;
+use std::net::Ipv4Addr;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha1::{Digest, Sha1};
 
@@ -62,8 +69,15 @@ const REPEATED: [&str; 5] = [INVENTORY, BANK, STOCK, SHEET, LISTINGS];
 /// Notes kept at most while the service does not take them.
 const LIMIT: usize = 5_000;
 const BATCH: usize = 100;
-/// How many of the last contents of a repeated kind are remembered.
-const REMEMBERED: usize = 4;
+/// How long the notes of a connection whose character is not known yet are held, in
+/// milliseconds of the game's messages, and how many at most (see `Stamp`).
+const HELD_FOR: u64 = 30 * 60 * 1000;
+const HELD_AT_MOST: usize = 2_000;
+/// Once the character is known, how much longer notes wait for the version of the game, in
+/// milliseconds: the game shows it a second or two after the choice.
+const VERSION_WAIT: u64 = 10 * 1000;
+/// A version of the game at most, as the service takes it.
+pub const BUILD_LENGTH: usize = 24;
 const LOOK_EVERY: Duration = Duration::from_secs(15);
 /// How long before the service is asked again what it takes: after it answered, after it
 /// could not be reached, and after it said it does not know these notes.
@@ -128,14 +142,191 @@ fn random(count: usize) -> Vec<u8> {
     out
 }
 
+/// What the notes of one connection carry, and those it holds until that is known.
+///
+/// At each login the game tells the character's kamas a moment before it says which character
+/// was chosen. A note taken then is held, with those that follow it, until the choice is told:
+/// they then all take that character's mark. Once the character is known, notes wait a little
+/// longer for the version of the game (`VERSION_WAIT`, see `fights::Fights::version_of`).
+/// Nothing held is let go: past `HELD_FOR` or `HELD_AT_MOST`, or when the connection ends
+/// first, what is held leaves as it is, under the connection's passing mark, and what follows
+/// leaves at once. Held in memory only: what is held when the application closes is lost.
+pub struct Stamp {
+    /// The character's mark once the game has told it (or a run before kept it, see
+    /// `Connections`); until then the connection's passing mark (`Sources::passing`).
+    pub source: String,
+    /// Whether `source` is a character's.
+    pub known: bool,
+    /// The version of the game this connection speaks, once known; empty until then.
+    pub build: String,
+    held: Vec<Note>,
+    /// When the first note still held was heard, and when the character was told, in
+    /// milliseconds since 1970.
+    since: Option<u64>,
+    told: Option<u64>,
+    /// What was held has left: notes leave as they come.
+    flowing: bool,
+}
+
+impl Default for Stamp {
+    fn default() -> Self {
+        Self { source: Sources::passing(), known: false, build: String::new(), held: Vec::new(), since: None, told: None, flowing: false }
+    }
+}
+
+impl Stamp {
+    /// The same connection, for another character: the version stays, nothing else does.
+    pub fn next(&self) -> Self {
+        Self { build: self.build.clone(), ..Self::default() }
+    }
+
+    /// A note of this connection, heard at `at`: queued in `notes` with what tells it, or held.
+    pub fn note(&mut self, notes: &Notes, note: Note, at: u64) {
+        if self.flowing {
+            notes.add(self.stamped(note));
+            return;
+        }
+        self.since.get_or_insert(at);
+        // A whole state replaces the one held, as it does the one waiting to be sent.
+        if STATES.contains(&note.kind.as_str()) {
+            self.held.retain(|known| !(known.server == note.server && known.kind == note.kind));
+        }
+        self.held.push(note);
+        self.tick(notes, at);
+    }
+
+    /// The game has said, at `at`, which character this connection plays.
+    pub fn chosen(&mut self, notes: &Notes, source: String, at: u64) {
+        (self.source, self.known, self.told) = (source, true, Some(at));
+        self.tick(notes, at);
+    }
+
+    /// The version of the game this connection speaks, now known.
+    pub fn version(&mut self, notes: &Notes, build: String, at: u64) {
+        self.build = build;
+        self.tick(notes, at);
+    }
+
+    /// Time passes on this connection: what was held leaves once it is known, or past its bound.
+    pub fn tick(&mut self, notes: &Notes, at: u64) {
+        let known = self.known && (!self.build.is_empty() || self.told.is_some_and(|told| at >= told + VERSION_WAIT));
+        let bound = self.since.is_some_and(|since| at >= since + HELD_FOR) || self.held.len() >= HELD_AT_MOST;
+        if !self.flowing && (known || bound) {
+            self.end(notes);
+        }
+    }
+
+    /// The connection has ended, or plays another character: what is held leaves as it is.
+    pub fn end(&mut self, notes: &Notes) {
+        for note in std::mem::take(&mut self.held) {
+            notes.add(self.stamped(note));
+        }
+        (self.flowing, self.since) = (true, None);
+    }
+
+    #[cfg(test)]
+    pub fn holds(&self) -> usize {
+        self.held.len()
+    }
+
+    fn stamped(&self, note: Note) -> Note {
+        Note { build: self.build.clone(), ..note.from_source(&self.source) }
+    }
+}
+
+/// Which character each connection of the game still open plays, kept in the data folder
+/// (`connections.json`) so that the application, started again while the game is connected,
+/// keeps the character's mark instead of taking a passing one for the rest of the session.
+///
+/// A connection is told by the address of its game server, the port it leaves from and the
+/// program that holds it, as Windows lists them (see `owners`). It is forgotten as soon as
+/// Windows lists it no more. A program that started after its mark was kept is another one,
+/// to which Windows has given the number and the port again: its mark is not taken.
+pub struct Connections {
+    file: Option<PathBuf>,
+    kept: Vec<Kept>,
+}
+
+/// One connection, and what it plays.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Kept {
+    pub server: Ipv4Addr,
+    pub port: u16,
+    pub program: u32,
+    pub source: String,
+    #[serde(default)]
+    pub build: String,
+    /// When the character was told, in milliseconds since 1970.
+    pub since: u64,
+}
+
+impl Connections {
+    /// Reads what a previous run kept in `file`.
+    pub fn open(file: Option<PathBuf>) -> Self {
+        let kept: Vec<Kept> = file.as_ref().and_then(|file| fs::read_to_string(file).ok()).and_then(|text| serde_json::from_str(&text).ok()).unwrap_or_default();
+        let sound = |kept: &Kept| kept.source.starts_with("c-") && kept.source.len() <= 32 && kept.source.chars().all(|c| c.is_ascii_alphanumeric() || c == '-') && kept.build.len() <= BUILD_LENGTH;
+        Self { kept: kept.into_iter().filter(sound).collect(), file }
+    }
+
+    /// What the connection played before the application was started again. `started` asks
+    /// when the program that holds it started, in milliseconds since 1970, as Windows tells:
+    /// only asked when something was kept for this connection, and when Windows does not
+    /// tell, nothing is taken.
+    pub fn resume(&self, server: Ipv4Addr, port: u16, program: u32, started: impl FnOnce() -> Option<u64>) -> Option<Kept> {
+        let kept = self.kept.iter().find(|kept| (kept.server, kept.port, kept.program) == (server, port, program))?;
+        (started()? <= kept.since).then(|| kept.clone())
+    }
+
+    /// What a connection plays, now told.
+    pub fn keep(&mut self, connection: Kept) {
+        if self.kept.contains(&connection) {
+            return;
+        }
+        self.kept.retain(|kept| (kept.server, kept.port) != (connection.server, connection.port));
+        self.kept.push(connection);
+        self.save();
+    }
+
+    /// Forgets the connections Windows lists no more. `listed`: the game's connections Windows
+    /// lists, as (game server, port, program).
+    pub fn settle(&mut self, listed: &[(Ipv4Addr, u16, u32)]) {
+        let before = self.kept.len();
+        self.kept.retain(|kept| listed.contains(&(kept.server, kept.port, kept.program)));
+        if self.kept.len() != before {
+            self.save();
+        }
+    }
+
+    #[cfg(test)]
+    pub fn all(&self) -> &[Kept] {
+        &self.kept
+    }
+
+    fn save(&self) {
+        let Some(file) = &self.file else {
+            return;
+        };
+        if let Some(folder) = file.parent() {
+            let _ = fs::create_dir_all(folder);
+        }
+        if let Ok(text) = serde_json::to_string(&self.kept) {
+            let _ = fs::write(file, text);
+        }
+    }
+}
+
+/// Where the connections still open are kept on this machine.
+pub fn connections_file() -> Option<PathBuf> {
+    Some(crate::settings::folder()?.join("connections.json"))
+}
+
 /// Notes waiting to be sent.
 #[derive(Clone)]
 pub struct Notes {
     waiting: Arc<Mutex<Vec<Note>>>,
-    /// What was lately noted of each repeated kind, by (server, kind): the last few contents
-    /// are remembered, not the last one only, since the game gives the inventory in two
-    /// forms, by turns.
-    latest: Arc<Mutex<HashMap<(u32, String, Option<String>), Vec<String>>>>,
+    /// What was last noted of each repeated kind, by (server, kind, character). Only the last
+    /// content counts: kamas that go from one amount to another and back are noted each time.
+    latest: Arc<Mutex<HashMap<(u32, String, Option<String>), String>>>,
     file: Option<PathBuf>,
 }
 
@@ -154,13 +345,8 @@ impl Notes {
         if REPEATED.contains(&note.kind.as_str()) {
             let said: String = Sha1::digest(note.body.as_bytes()).iter().map(|byte| format!("{byte:02x}")).collect();
             let mut latest = self.latest.lock().expect("notes");
-            let lately = latest.entry((note.server, note.kind.clone(), note.source.clone())).or_default();
-            if lately.contains(&said) {
+            if latest.insert((note.server, note.kind.clone(), note.source.clone()), said.clone()) == Some(said) {
                 return;
-            }
-            lately.push(said);
-            if lately.len() > REMEMBERED {
-                lately.remove(0);
             }
         }
         let mut waiting = self.waiting.lock().expect("notes");
@@ -301,7 +487,7 @@ mod tests {
         notes.add(Note::new(290, 1000, INVENTORY, 2, "abc", &[1, 2]));
         notes.add(Note::new(290, 2000, INVENTORY, 2, "abc", &[1, 2])); // the game said it again
         notes.add(Note::new(290, 3000, INVENTORY, 3, "abc", &[1, 2, 3]));
-        notes.add(Note::new(290, 3500, INVENTORY, 2, "abc", &[1, 2])); // its other form, by turns
+        notes.add(Note::new(290, 3500, INVENTORY, 2, "abc", &[1, 2])); // back as it was: a state of its own
         notes.add(Note::new(291, 3000, INVENTORY, 2, "abc", &[1, 2])); // another server: another stock
         notes.add(Note::new(290, 4000, PURCHASE, 2438, "luc", &[7]));
         notes.add(Note::new(290, 5000, PURCHASE, 2438, "luc", &[7])); // the same thing bought twice
@@ -309,7 +495,8 @@ mod tests {
         notes.add(Note::new(290, 7000, SHEET, 0, "kwb", &[9]));
         let waiting = notes.all();
         let kinds: Vec<(u32, &str, u64)> = waiting.iter().map(|note| (note.server, note.kind.as_str(), note.reference)).collect();
-        assert_eq!(kinds, vec![(290, INVENTORY, 3), (291, INVENTORY, 2), (290, PURCHASE, 2438), (290, PURCHASE, 2438), (290, SHEET, 0)]);
+        assert_eq!(kinds, vec![(290, INVENTORY, 2), (291, INVENTORY, 2), (290, PURCHASE, 2438), (290, PURCHASE, 2438), (290, SHEET, 0)]);
+        assert_eq!(waiting[0].at, 3.5);
         // A note is the message as it came, with its own time and server.
         assert_eq!((notes.all()[2].at, notes.all()[2].body.as_str(), notes.all()[2].type_name.as_str()), (4.0, "Bw==", "luc"));
         assert_eq!(Notes::open(Some(file.clone())).all(), notes.all());
@@ -346,6 +533,129 @@ mod tests {
         let sent = serde_json::to_string(&waiting[0]).unwrap();
         assert!(sent.contains(&format!(r#""source":"{}""#, marks[0])));
         assert!(!serde_json::to_string(&Note::new(290, 1000, "lots", 2438, "abc", &[1])).unwrap().contains("source"));
+        let _ = fs::remove_file(&file);
+    }
+
+    #[test]
+    fn a_balance_back_to_an_earlier_value_is_noted() {
+        let notes = Notes::open(None);
+        let mark = Sources::open(None).of(111);
+        // 4 578 500 kamas, then 4 578 356, then 4 578 500 again: three readings, three notes.
+        for (at, kamas) in [(1000, 1u8), (2000, 1), (3000, 2), (4000, 1), (5000, 1)] {
+            notes.add(Note::new(290, at, SHEET, 0, "kwb", &[26, 2, 24, kamas]).from_source(&mark));
+        }
+        let kept: Vec<(f64, u8)> = notes.all().iter().map(|note| (note.at, base64::Engine::decode(&base64::engine::general_purpose::STANDARD, &note.body).unwrap()[3])).collect();
+        assert_eq!(kept, vec![(1.0, 1), (3.0, 2), (4.0, 1)]);
+        // Each thing is compared with its own last content only: another character's, another kind's
+        // or another server's say nothing of it.
+        notes.add(Note::new(290, 6000, SHEET, 0, "kwb", &[26, 2, 24, 1]).from_source(&Sources::open(None).of(222)));
+        notes.add(Note::new(291, 6000, SHEET, 0, "kwb", &[26, 2, 24, 1]).from_source(&mark));
+        notes.add(Note::new(290, 6000, BANK, 0, "ivv", &[26, 2, 24, 1]).from_source(&mark));
+        assert_eq!(notes.all().len(), 6);
+    }
+
+    /// A note as the game's message would give it, its body telling it from the others.
+    fn heard(at: u64, kind: &str, what: u8) -> Note {
+        Note::new(290, at, kind, 0, "abc", &[8, what])
+    }
+
+    #[test]
+    fn a_reading_before_the_choice_takes_the_chosen_characters_mark() {
+        let (notes, sources) = (Notes::open(None), Sources::open(None));
+        let mut stamp = Stamp::default();
+        let passing = stamp.source.clone();
+        // At login: the kamas, then 40 ms later the character chosen, then the inventory.
+        stamp.note(&notes, heard(1_000_000, SHEET, 1), 1_000_000);
+        assert!(notes.all().is_empty() && stamp.holds() == 1);
+        stamp.chosen(&notes, sources.of(111), 1_000_040);
+        stamp.note(&notes, heard(1_000_150, INVENTORY, 2), 1_000_150);
+        // Still held, for the version of the game, which comes a second or two later.
+        assert!(notes.all().is_empty() && stamp.holds() == 2);
+        stamp.version(&notes, "3.8.4.9".to_owned(), 1_001_600);
+        let waiting = notes.all();
+        assert_eq!(waiting.iter().map(|note| (note.kind.as_str(), note.source.clone().unwrap(), note.build.as_str())).collect::<Vec<_>>(), vec![(SHEET, sources.of(111), "3.8.4.9"), (INVENTORY, sources.of(111), "3.8.4.9")]);
+        assert!(waiting.iter().all(|note| note.source.as_deref() != Some(passing.as_str())));
+        // The same note as the service works it out: its mark is part of what makes it one.
+        assert_eq!(waiting[0], Note { build: "3.8.4.9".to_owned(), ..heard(1_000_000, SHEET, 1).from_source(&sources.of(111)) });
+        // What follows leaves at once.
+        stamp.note(&notes, heard(1_002_000, PURCHASE, 3), 1_002_000);
+        assert_eq!(notes.all().len(), 3);
+
+        // A version the site does not name yet: ten seconds after the choice, notes leave without it.
+        let notes = Notes::open(None);
+        let mut stamp = Stamp::default();
+        stamp.note(&notes, heard(2_000_000, SHEET, 1), 2_000_000);
+        stamp.chosen(&notes, sources.of(222), 2_000_040);
+        stamp.tick(&notes, 2_009_000);
+        assert!(notes.all().is_empty());
+        stamp.tick(&notes, 2_010_040);
+        assert_eq!(notes.all().iter().map(|note| (note.source.clone().unwrap(), note.build.clone())).collect::<Vec<_>>(), vec![(sources.of(222), String::new())]);
+    }
+
+    #[test]
+    fn held_notes_past_the_bound_leave_as_unknown() {
+        let notes = Notes::open(None);
+        // The application started while the character was already chosen: nothing says which.
+        let mut stamp = Stamp::default();
+        let passing = stamp.source.clone();
+        assert!(passing.starts_with("t-"));
+        stamp.note(&notes, heard(0, SHEET, 1), 0);
+        stamp.note(&notes, heard(60_000, PURCHASE, 2), 60_000);
+        stamp.tick(&notes, HELD_FOR - 1);
+        assert!(notes.all().is_empty());
+        // Half an hour later, nothing has come: what was held leaves as it is, and what follows at once.
+        stamp.tick(&notes, HELD_FOR);
+        stamp.note(&notes, heard(HELD_FOR + 1, PURCHASE, 3), HELD_FOR + 1);
+        assert_eq!(notes.all().len(), 3);
+        assert!(notes.all().iter().all(|note| note.source.as_deref() == Some(passing.as_str()) && note.build.is_empty()));
+
+        // Two thousand notes held: they leave without waiting for the half hour.
+        let notes = Notes::open(None);
+        let mut stamp = Stamp::default();
+        for at in 0..HELD_AT_MOST as u64 {
+            stamp.note(&notes, Note::new(290, at, PURCHASE, at, "luc", &[8, 1]), at);
+        }
+        assert_eq!((notes.all().len(), stamp.holds()), (HELD_AT_MOST, 0));
+        // A whole state replaces the one held, as it replaces the one waiting to be sent.
+        let notes = Notes::open(None);
+        let mut stamp = Stamp::default();
+        stamp.note(&notes, heard(0, INVENTORY, 1), 0);
+        stamp.note(&notes, heard(1, INVENTORY, 2), 1);
+        assert_eq!(stamp.holds(), 1);
+        // The connection ends before any character is told: nothing held is lost.
+        stamp.note(&notes, heard(2, SALE, 3), 2);
+        stamp.end(&notes);
+        assert_eq!(notes.all().iter().map(|note| note.kind.as_str()).collect::<Vec<_>>(), vec![INVENTORY, SALE]);
+    }
+
+    #[test]
+    fn a_restart_keeps_the_mark_of_a_connection_still_open_and_not_of_a_port_given_again() {
+        let file = std::env::temp_dir().join(format!("connections-test-{}.json", std::process::id()));
+        let _ = fs::remove_file(&file);
+        let server: Ipv4Addr = [10, 0, 0, 1].into();
+        let mark = Sources::open(None).of(111);
+        let mut connections = Connections::open(Some(file.clone()));
+        // The game started at 1 000, its character was told at 5 000.
+        connections.keep(Kept { server, port: 50_001, program: 4_000, source: mark.clone(), build: "3.8.4.9".to_owned(), since: 5_000 });
+        connections.keep(Kept { server, port: 50_002, program: 4_004, source: Sources::open(None).of(222), build: String::new(), since: 5_000 });
+        // The application is started again: the same connection, the same program, its mark.
+        let again = Connections::open(Some(file.clone()));
+        let kept = again.resume(server, 50_001, 4_000, || Some(1_000)).expect("kept");
+        assert_eq!((kept.source.as_str(), kept.build.as_str()), (mark.as_str(), "3.8.4.9"));
+        // Another port, another program or another server: nothing.
+        assert!(again.resume(server, 50_003, 4_000, || Some(1_000)).is_none() && again.resume(server, 50_001, 4_008, || Some(1_000)).is_none() && again.resume([10, 0, 0, 2].into(), 50_001, 4_000, || Some(1_000)).is_none());
+        // The same port and program number, but a program started after the mark was kept: Windows
+        // gave them again to another game. Nor is anything taken when Windows does not tell.
+        assert!(again.resume(server, 50_001, 4_000, || Some(6_000)).is_none() && again.resume(server, 50_001, 4_000, || None).is_none());
+        // A connection Windows lists no more is forgotten, on disk too.
+        let mut again = again;
+        again.settle(&[(server, 50_001, 4_000)]);
+        assert_eq!(Connections::open(Some(file.clone())).all().iter().map(|kept| kept.port).collect::<Vec<_>>(), vec![50_001]);
+        again.settle(&[]);
+        assert!(Connections::open(Some(file.clone())).all().is_empty());
+        // What is not a character's mark is not taken from the file.
+        fs::write(&file, r#"[{"server":"10.0.0.1","port":1,"program":2,"source":"t-0011","since":3},{"server":"10.0.0.1","port":1,"program":2,"source":"c-00 11","since":3}]"#).unwrap();
+        assert!(Connections::open(Some(file.clone())).all().is_empty());
         let _ = fs::remove_file(&file);
     }
 

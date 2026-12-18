@@ -699,6 +699,17 @@ impl Fights {
         self.inner.lock().expect("fights").known.tables = tables(told);
     }
 
+    /// The version of the game a connection speaks, from two of its messages heard one just
+    /// after the other: when they are the change of map and the clock that follows it in a
+    /// version the site names, it is that version. The game sends that pair as soon as the
+    /// character arrives on a map, the first one included; two names chosen at random by the
+    /// game would not fall on the pair of another version.
+    pub fn version_of(&self, first: &str, then: &str) -> Option<String> {
+        let inner = self.inner.lock().expect("fights");
+        let table = inner.known.tables.iter().find(|table| table.place.as_deref() == Some(first) && table.clock.as_deref() == Some(then))?;
+        Some(table.game.clone()).filter(|game| !game.is_empty() && game.len() <= crate::personal::BUILD_LENGTH && game.chars().all(|c| c.is_ascii_graphic()))
+    }
+
     /// The site has said which maps are inside a dungeon: `{"maps": {map: dungeon}}`.
     fn learn_maps(&self, told: &serde_json::Value) {
         let maps = told["maps"].as_object().into_iter().flatten().take(MAPS_AT_MOST).filter_map(|(map, dungeon)| Some((map.parse().ok()?, dungeon.as_u64()?))).collect();
@@ -968,6 +979,22 @@ mod tests {
         assert_eq!((read[0].place.as_deref(), read[1].place.as_deref(), read[1].clock.as_deref()), (Some("abe"), None, None));
         // An answer without fights, or one that makes no sense, gives no table at all.
         assert!(tables(&serde_json::Value::Null).is_empty() && tables(&serde_json::json!([1, 2])).is_empty());
+    }
+
+    #[test]
+    fn the_version_of_the_game_is_told_by_a_change_of_map_and_its_clock() {
+        let fights = Fights::open(None);
+        assert_eq!(fights.version_of("jrx", "lty"), None); // the site has said nothing yet
+        fights.learn(&serde_json::json!({
+            "3.8.4.8": { "start": "kdg", "end": "jyd", "place": "jrx", "clock": "lty", "types": ["kdg", "jyd", "jrx", "lty"] },
+            "3.8.4.9": { "start": "cslo", "end": "csgl", "place": "csaf", "clock": "cuca", "types": ["cslo", "csgl", "csaf", "cuca"] },
+        }));
+        assert_eq!(fights.version_of("jrx", "lty").as_deref(), Some("3.8.4.8"));
+        assert_eq!(fights.version_of("csaf", "cuca").as_deref(), Some("3.8.4.9"));
+        // One of the two alone, the two the other way round, or two of different versions: nothing.
+        assert_eq!(fights.version_of("ipm", "lty"), None);
+        assert_eq!(fights.version_of("lty", "jrx"), None);
+        assert_eq!(fights.version_of("jrx", "cuca"), None);
     }
 
     #[test]

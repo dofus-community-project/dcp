@@ -278,6 +278,54 @@ pub fn without_field(body: &[u8], left_out: u64) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// A message with a zero written where the game left a number out, the rest as it was. The
+/// game does not write a number that is zero: in a message that always comes whole, such as the
+/// character's sheet or a whole stock, a total of kamas that is not there is a total of zero.
+/// Written out, it cannot be taken for a total left out on purpose (see `without_field`).
+/// `path`: the field numbers down to the number, each but the last a nested message that
+/// occurs once; one that is not there is written too. `None` when the message cannot be read.
+pub fn with_zero(body: &[u8], path: &[u64]) -> Option<Vec<u8>> {
+    let (&number, rest) = path.split_first()?;
+    let parsed = fields(body)?;
+    if rest.is_empty() {
+        if parsed.iter().any(|(found, _)| *found == number) {
+            return Some(body.to_vec());
+        }
+        let mut out = body.to_vec();
+        put_varint(&mut out, number << 3);
+        put_varint(&mut out, 0);
+        return Some(out);
+    }
+    let mut out = Vec::with_capacity(body.len() + 4);
+    let mut written = false;
+    for (found, field) in parsed {
+        match field {
+            Field::Varint(value) => {
+                put_varint(&mut out, found << 3);
+                put_varint(&mut out, value);
+            }
+            Field::Fixed(bytes) => {
+                put_varint(&mut out, found << 3 | if bytes.len() == 8 { 1 } else { 5 });
+                out.extend_from_slice(bytes);
+            }
+            Field::Bytes(bytes) => {
+                let inner = if found == number && !written { with_zero(bytes, rest)? } else { bytes.to_vec() };
+                written |= found == number;
+                put_varint(&mut out, found << 3 | 2);
+                put_varint(&mut out, inner.len() as u64);
+                out.extend_from_slice(&inner);
+            }
+        }
+    }
+    if !written {
+        let inner = with_zero(&[], rest)?;
+        put_varint(&mut out, number << 3 | 2);
+        put_varint(&mut out, inner.len() as u64);
+        out.extend_from_slice(&inner);
+    }
+    Some(out)
+}
+
 fn put_varint(out: &mut Vec<u8>, mut value: u64) {
     loop {
         let byte = (value & 0x7f) as u8;
@@ -515,6 +563,29 @@ mod tests {
         assert_eq!(all.described(Direction::In, &bought), Some(bought.clone()));
         assert_eq!(without_field(&bought, 4), Some(bought[..bought.len() - 3].to_vec()));
         assert_eq!(without_field(&[0xff], 1), None);
+    }
+
+    #[test]
+    fn a_sheet_or_a_stock_without_kamas_holds_zero_and_says_so() {
+        let all = definitions();
+        let line = bytes(6, &[number(1, 11), number(2, 300)].concat());
+        // The game leaves a total of zero out: the sheet is still the sheet.
+        let sheet = bytes(3, &[number(1, 7), number(5, 2), line.repeat(60)].concat());
+        let found = all.recognise(Direction::In, &sheet).expect("sheet without kamas");
+        assert_eq!(found.name, "character_sheet");
+        assert_eq!(found.content.get("sheet").and_then(|sheet| sheet.get("kamas")), None);
+        let kept = all.described(Direction::In, &sheet).expect("described");
+        assert_eq!(kept, bytes(3, &[]));
+        assert_eq!(with_zero(&kept, &[3, 3]), Some(bytes(3, &number(3, 0))));
+        // A total that is there stays as it is; one level missing is written too.
+        assert_eq!(with_zero(&bytes(3, &number(3, 4_578_500)), &[3, 3]), Some(bytes(3, &number(3, 4_578_500))));
+        assert_eq!(with_zero(&[], &[3, 3]), Some(bytes(3, &number(3, 0))));
+        // A whole stock: its slots as they came, then the zero.
+        let slot = bytes(1, &[number(1, 63), bytes(2, &[number(6, 2438), number(4, 77)].concat())].concat());
+        assert_eq!(with_zero(&slot, &[3]), Some([slot.clone(), number(3, 0)].concat()));
+        assert_eq!(with_zero(&[slot.clone(), number(3, 9)].concat(), &[3]), Some([slot, number(3, 9)].concat()));
+        assert_eq!(with_zero(&[0xff], &[3]), None);
+        assert_eq!(with_zero(&[], &[]), None);
     }
 
     #[test]

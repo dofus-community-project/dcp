@@ -348,7 +348,7 @@
     },
     "tools": {
       "lead": "Cuatro herramientas solo para ti, en el sitio, en «Mi comercio» (beta). Cada una necesita que DCP escuche un poco más de tu juego: el «?» dice qué.",
-      "route": "Lo que anotan tus herramientas se guarda en tu PC, 5.000 notas como máximo (las más antiguas se borran primero). Con la cuenta conectada, sale a tu cuenta poco después y luego se borra de tu PC; sin cuenta, espera en tu PC. En el sitio, solo tú lo ves, en «Mi comercio», y puedes borrarlo allí. Cada envío está en el registro, marcado «para ti».",
+      "route": "Lo que anotan tus herramientas se guarda en tu PC, 5.000 notas como máximo (las más antiguas se borran primero). Con la cuenta conectada, sale a tu cuenta poco después y luego se borra de tu PC; sin cuenta, espera en tu PC. En el sitio, solo tú lo ves, en «Mi comercio», y puedes borrarlo allí. Cada envío está en el registro, marcado «para ti». Cada nota lleva una marca de tu personaje, calculada en tu PC: separa tus personajes sin decir cuáles son.",
       "same_passive": "La misma escucha pasiva: no se envía nada al juego, no se modifica nada.",
       "same_own": "Solo para ti: nada de esto va a los precios compartidos y no da puntos.",
       "same_off": "Desactivada, ya no se anota nada, y lo que la herramienta aún guardaba en tu PC se borra. Lo que ya está en tu cuenta se queda ahí mientras no lo borres en el sitio.",

@@ -49,6 +49,7 @@ Pour tes outils sur le site (chacun n'ajoute que ce dont il a besoin ; la config
 - tes mises en vente ;
 - ta banque quand tu l'ouvres, et ton inventaire ;
 - ton total de kamas, pour l'outil Bénéfices seulement ;
+- quand le logiciel est lancé après ta connexion et que la collecte de fond est allumée : lequel des personnages présents sur ta carte est le tien, pour marquer tes notes ;
 - chaque rune que tu passes et son résultat.
 
 Toujours :
@@ -61,7 +62,7 @@ Au premier lancement, le logiciel commence par une configuration en trois étape
 
 Le logiciel regarde aussi l'écran, dans la zone du jeu seulement, pour savoir où poser son affichage : il y reconnaît les fenêtres de l'HDV et de l'atelier. Rien de l'écran n'est gardé ni envoyé.
 
-Pour dire si ton jeu est ouvert, le logiciel demande à Windows, chaque seconde, ce que montre aussi le Gestionnaire des tâches : le nom des programmes lancés (un `Dofus.exe` par jeu ouvert) et les connexions de ton PC, avec le programme qui tient chacune. Un jeu qui tient une connexion vers le port du jeu est sur un serveur ; un jeu fermé, tué ou planté n'en tient plus, et à l'écran de connexion non plus. C'est aussi ce qui sépare plusieurs jeux ouverts en même temps. Seuls les noms des programmes sont regardés, rien n'est lu dedans, et rien de tout ça n'est gardé ni envoyé (`crates/app/src/presence.rs`, `crates/app/src/owners.rs`).
+Pour dire si ton jeu est ouvert, le logiciel demande à Windows, chaque seconde, ce que montre aussi le Gestionnaire des tâches : le nom des programmes lancés (un `Dofus.exe` par jeu ouvert) et les connexions de ton PC, avec le programme qui tient chacune. Un jeu qui tient une connexion vers le port du jeu est sur un serveur ; un jeu fermé, tué ou planté n'en tient plus, et à l'écran de connexion non plus. C'est aussi ce qui sépare plusieurs jeux ouverts en même temps. Seuls les noms des programmes sont regardés, rien n'est lu dedans, et rien de tout ça n'est envoyé (`crates/app/src/presence.rs`, `crates/app/src/owners.rs`). Si un de tes outils est allumé, le logiciel garde sur ton PC, pour chaque connexion du jeu encore ouverte, le serveur, le port et le numéro du programme qui la tient, avec la marque du personnage qu'elle joue (`connections.json`, voir plus bas) : redémarré pendant que tu joues, il retrouve ainsi ton personnage. Il demande alors à Windows l'heure à laquelle ce jeu a été lancé : un jeu lancé après coup est un autre jeu, auquel Windows a redonné le même numéro, et il n'en reprend rien.
 
 ## Ce qui part de ton PC
 
@@ -91,6 +92,10 @@ Tes combats, si « Mes combats » est allumé (`crates/app/src/fights.rs`) :
 Ce que tes outils notent pour ton compte, si tu en allumes un (`crates/app/src/personal.rs`) : les messages de la liste ci-dessus, réduits de la même façon, rangés à part de ce qui est partagé. Ils ne rapportent pas de points.
 
 - ce qu'un outil allumé note est d'abord gardé sur ton PC (`personal.jsonl`, dans le dossier de données, 5 000 notes au plus, les plus anciennes effacées d'abord) ;
+- chaque note porte une marque du personnage qu'elle concerne : 16 lettres et chiffres calculés sur ton PC à partir du numéro que le jeu donne à ce personnage et d'un sel tiré au hasard une fois (`source.salt`). Elle sépare tes personnages sans dire lesquels ; le numéro du personnage ne part pas, et sur un autre PC la même marque ne veut rien dire. Elle commence par `c-` ;
+- à la connexion, le jeu donne tes kamas un instant avant de dire quel personnage tu as choisi : ce qui est noté avant ce choix attend sur ton PC, puis part avec la marque de ce personnage. Ça attend 30 minutes ou 2 000 notes au plus ; au-delà, ou si la connexion se ferme avant, ces notes partent avec une marque provisoire, propre à cette connexion, qui commence par `t-`. C'est aussi la marque d'une partie commencée avant le lancement du logiciel, sauf s'il l'avait déjà vue (`connections.json`) ou s'il reconnaît ton personnage. Il le reconnaît si la collecte de fond est allumée : le jeu met ton personnage dans la liste de chaque carte où tu arrives, et c'est le seul personnage présent dans toutes ces listes, sur au moins trois cartes différentes (le numéro de chaque carte sert à les compter : il reste en mémoire et ne part pas). Tant que deux personnages sont dans toutes les listes (une équipe qui se déplace ensemble), il n'en prend aucun. Si le jeu dit ensuite quel personnage tu as choisi, c'est ce choix qui compte ;
+- chaque note porte aussi le nom que le jeu donne à son message (quelques lettres, qui changent à chaque mise à jour du jeu) et, quand le logiciel la connaît, la version du jeu, par exemple `3.8.4.9`. Il la reconnaît aux noms des deux messages d'un changement de carte, que le site lui donne avec la liste des messages d'un combat. Une fois le personnage connu, une note attend au plus 10 secondes de plus cette version ;
+- le jeu ne dit pas un total de kamas à zéro, il l'omet : dans la fiche de ton personnage, ta banque ou ton inventaire, le logiciel l'écrit 0 dans la note. Un total retiré parce que l'outil Bénéfices est éteint, lui, n'est pas écrit ;
 - compte connecté, ces notes partent sur ton compte peu après. Le logiciel demande d'abord au site quelles notes il prend, n'envoie que celles-là, et les efface de ton PC dès que le site les a reçues. Sans compte connecté, elles attendent sur ton PC et partent quand tu te connectes ;
 - sur le site, elles sont dans « Mon commerce » (bêta) : toi seul les vois, et tu peux les y effacer ;
 - chaque envoi a sa ligne dans le journal, marquée « pour toi » ;
@@ -119,6 +124,7 @@ Tout est dans le dossier de données, et rien n'y grossit sans fin :
 | `outbox.jsonl` | ce qui attend de partir vers le site | 20 000 relevés ; au-delà, les nouveaux ne sont pas gardés |
 | `held.jsonl` | ce qui a été vu sur un serveur pas encore reconnu | 5 000 relevés, 3 jours |
 | `personal.jsonl` | ce que tes outils ont noté et qui n'est pas encore sur ton compte | 5 000 notes, les plus anciennes effacées d'abord |
+| `connections.json` | pour chaque connexion du jeu encore ouverte : le serveur, le port, le numéro du programme qui la tient, la marque du personnage qu'elle joue et la version du jeu, pour qu'un redémarrage du logiciel en pleine partie garde ton personnage. Seulement si un de tes outils est allumé | une ligne par connexion ouverte, effacée dès que Windows ne la liste plus |
 | `fights` | les combats qui attendent de partir | 20 combats, 24 Mo |
 | `workshop.jsonl` | ce que l'atelier de forgemagie a dit, réduit comme ce qui part : ton historique, qui ne part pas | 40 000 messages (deux par rune), les plus anciens effacés d'abord |
 | `forge.jsonl` | les runes que tu as passées, tirées de ces messages | 20 000 runes, les plus anciennes effacées d'abord |

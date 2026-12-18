@@ -2,13 +2,15 @@
 //!
 //! Several games can run at once, each in its own window and with its own connection. What
 //! the game's server says on one connection is about the window of the program that holds
-//! it: Windows tells, for every connection of the machine, the program it belongs to. That is
-//! all that is asked of it, and nothing is read from the program itself.
+//! it: Windows tells, for every connection of the machine, the program it belongs to, and when
+//! a program started. That is all that is asked of it, and nothing is read from the program
+//! itself.
 
 use std::net::Ipv4Addr;
 
-use windows::Win32::Foundation::{ERROR_INSUFFICIENT_BUFFER, NO_ERROR};
+use windows::Win32::Foundation::{CloseHandle, ERROR_INSUFFICIENT_BUFFER, FILETIME, NO_ERROR};
 use windows::Win32::NetworkManagement::IpHelper::{GetExtendedTcpTable, MIB_TCPROW_OWNER_PID, MIB_TCPTABLE_OWNER_PID, TCP_TABLE_OWNER_PID_CONNECTIONS};
+use windows::Win32::System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION};
 
 /// The state of a connection that is open both ways, as Windows numbers them. One that is
 /// closing, or lingers after its end, is listed for a while yet: it does not count.
@@ -54,6 +56,25 @@ pub fn owner(local_port: u16, remote: Ipv4Addr, remote_port: u16) -> Option<u32>
     connections()?.iter().find(|held| (held.local_port, held.remote, held.remote_port) == (local_port, remote, remote_port)).map(|held| held.program)
 }
 
+/// When the program numbered `program` started, in milliseconds since 1970, as Windows tells.
+/// `None` when it does not (the program has ended, or may not be asked).
+pub fn started(program: u32) -> Option<u64> {
+    let (mut created, mut ended, mut kernel, mut user) = (FILETIME::default(), FILETIME::default(), FILETIME::default(), FILETIME::default());
+    unsafe {
+        let process = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, program).ok()?;
+        let told = GetProcessTimes(process, &mut created, &mut ended, &mut kernel, &mut user);
+        let _ = CloseHandle(process);
+        told.ok()?;
+    }
+    unix_ms(created)
+}
+
+/// Windows counts time in tenths of microseconds since 1601.
+fn unix_ms(time: FILETIME) -> Option<u64> {
+    const FROM_1601: u64 = 116_444_736_000_000_000;
+    ((u64::from(time.dwHighDateTime) << 32 | u64::from(time.dwLowDateTime)).checked_sub(FROM_1601)).map(|tenths| tenths / 10_000)
+}
+
 /// Windows keeps addresses and ports as they travel: most significant byte first.
 fn held(row: &MIB_TCPROW_OWNER_PID) -> Held {
     Held { local_port: u16::from_be(row.dwLocalPort as u16), remote: Ipv4Addr::from(u32::from_be(row.dwRemoteAddr)), remote_port: u16::from_be(row.dwRemotePort as u16), program: row.dwOwningPid }
@@ -81,6 +102,16 @@ mod tests {
         drop(stream);
         std::thread::sleep(std::time::Duration::from_millis(300));
         assert_eq!(owner(local, Ipv4Addr::LOCALHOST, target.port()), None);
+    }
+
+    #[test]
+    fn a_program_is_told_to_have_started_before_now() {
+        let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect("clock").as_millis() as u64;
+        let this = started(std::process::id()).expect("this program");
+        assert!(this <= now && now - this < 24 * 3600 * 1000);
+        // The first second of 1970, as Windows writes it, and a time before 1970.
+        assert_eq!(unix_ms(FILETIME { dwLowDateTime: (116_444_736_010_000_000u64 & 0xffff_ffff) as u32, dwHighDateTime: (116_444_736_010_000_000u64 >> 32) as u32 }), Some(1_000));
+        assert_eq!(unix_ms(FILETIME::default()), None);
     }
 
     #[test]

@@ -143,6 +143,10 @@
      "messages": [
       "character_sheet"
      ]
+    },
+    {
+     "text": "when the app is started after you logged in and background collection is on: which of the characters on your map is yours, to mark your entries",
+     "messages": []
     }
    ]
   },

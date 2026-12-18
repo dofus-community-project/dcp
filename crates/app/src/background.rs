@@ -57,10 +57,15 @@ impl Seen {
     /// What is kept of each player in a `character_seen` or `map_actors` message. The game
     /// lists monsters and other figures the same way: they carry no rank and are left out.
     pub fn read_all(server: u32, content: &Value) -> Vec<Self> {
+        Self::read_numbered(server, content).into_iter().map(|(seen, _)| seen).collect()
+    }
+
+    /// The same, each with the number the game gives it, which stays on this machine.
+    fn read_numbered(server: u32, content: &Value) -> Vec<(Self, u64)> {
         content.get("characters").map(Value::list).unwrap_or_default().iter().filter_map(|character| Self::read(server, character)).collect()
     }
 
-    fn read(server: u32, character: &Value) -> Option<Self> {
+    fn read(server: u32, character: &Value) -> Option<(Self, u64)> {
         let identifier = character.get("identifier").and_then(Value::number)?;
         let actor = character.get("actor")?;
         let rank = actor.get("who")?.get("player")?.get("details")?.get("rank")?;
@@ -75,7 +80,7 @@ impl Seen {
             skins.extend(carried.get("look").and_then(first));
         }
         skins.truncate(4);
-        Some(Self { mark: mark(server, identifier), skins, rank: [number("first"), number("level"), number("third")] })
+        Some((Self { mark: mark(server, identifier), skins, rank: [number("first"), number("level"), number("third")] }, identifier))
     }
 }
 
@@ -85,38 +90,66 @@ fn mark(server: u32, identifier: u64) -> String {
     digest[..12].iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
+/// How many different maps must have listed the one character left before it is taken for
+/// the one played, to mark the player's own notes (see `Played::sure`).
+pub const SURE_AFTER: usize = 3;
+
 /// The character a connection plays, as the map lists tell it. The game lists the player's
 /// own character on every map the player arrives on: it is the one character found in all the
 /// lists of that connection. Nothing else is needed, and nothing else is listened to for it.
 /// While several remain (characters that travel together), none is taken.
 #[derive(Debug, Default, Clone)]
 pub struct Played {
-    /// The characters found in every list so far, as last listed; none before the first list.
-    with: Option<Vec<Seen>>,
+    /// The characters found in every list so far, as last listed, each with the number the
+    /// game gives it (never sent); none before the first list.
+    with: Option<Vec<(Seen, u64)>>,
+    /// The maps listed since the characters found in every list started again, by the number
+    /// the game gives them (kept in memory only): up to `SURE_AFTER`.
+    maps: Vec<u64>,
 }
 
 impl Played {
     /// The player has arrived on a map, where the game lists these characters.
     pub fn arrived(&mut self, server: u32, content: &Value) {
-        self.listed(Seen::read_all(server, content));
+        self.listed(Seen::read_numbered(server, content), content.get("map").and_then(Value::number));
     }
 
-    fn listed(&mut self, here: Vec<Seen>) {
+    fn listed(&mut self, here: Vec<(Seen, u64)>, map: Option<u64>) {
         if here.is_empty() {
             return;
         }
-        let still: Vec<Seen> = match &self.with {
-            Some(with) => here.iter().filter(|seen| with.iter().any(|kept| kept.mark == seen.mark)).cloned().collect(),
+        let still: Vec<(Seen, u64)> = match &self.with {
+            Some(with) => here.iter().filter(|(seen, _)| with.iter().any(|(kept, _)| kept.mark == seen.mark)).cloned().collect(),
             None => Vec::new(),
         };
         // Nobody is left: another character is played on this connection, it starts again.
-        self.with = Some(if still.is_empty() { here } else { still });
+        if still.is_empty() {
+            self.with = Some(here);
+            self.maps.clear();
+        } else {
+            self.with = Some(still);
+        }
+        if let Some(map) = map.filter(|map| !self.maps.contains(map) && self.maps.len() < SURE_AFTER) {
+            self.maps.push(map);
+        }
     }
 
     /// The character played, once the lists leave no doubt.
     pub fn one(&self) -> Option<&Seen> {
         match self.with.as_deref() {
-            Some([one]) => Some(one),
+            Some([(one, _)]) => Some(one),
+            _ => None,
+        }
+    }
+
+    /// The number the game gives the character played, when it is sure enough to mark the
+    /// player's own notes: a wrong character is worse than none. It is the only character
+    /// found in every list since they started again, and those lists came from `SURE_AFTER`
+    /// different maps at least: the same map listed again proves nothing more, and characters
+    /// that travel together leave more than one.
+    pub fn sure(&self) -> Option<u64> {
+        match self.with.as_deref() {
+            Some([(_, number)]) if self.maps.len() >= SURE_AFTER => Some(*number),
             _ => None,
         }
     }
@@ -530,6 +563,40 @@ mod tests {
         together.arrived(290, &map(&[(20, 200), (21, 200), (22, 5)]));
         together.arrived(290, &map(&[(21, 200), (20, 200)]));
         assert_eq!(together.one(), None);
+    }
+
+    #[test]
+    fn the_character_played_marks_the_players_notes_only_after_three_different_maps() {
+        let definitions = protocol::Definitions::parse(protocol::BUNDLED).expect("bundled definitions are valid");
+        let listed = |actor: Vec<u8>| bytes(14, &actor[2..]);
+        let map = |on: u64, players: &[(u64, u64)]| {
+            let actors: Vec<u8> = players.iter().flat_map(|&(identifier, level)| listed(player(identifier, 91, level))).collect();
+            let message = [number(11, on), actors, listed(monster()), number(15, 178)].concat();
+            let found = definitions.recognise(protocol::Direction::In, &message).expect("recognised");
+            // The number of the map is read here and never leaves.
+            assert_eq!(found.content.get("map").and_then(Value::number), Some(on));
+            assert!(!definitions.described(protocol::Direction::In, &message).expect("described").windows(4).any(|window| window == &number(11, on)[..4]));
+            found.content
+        };
+        let mut played = Played::default();
+        played.arrived(290, &map(84_805_897, &[(7, 150), (8, 60)]));
+        played.arrived(290, &map(84_805_898, &[(7, 150)]));
+        // One character left, but on two maps only: sure enough for the hours played, not for the notes.
+        assert!(played.one().is_some() && played.sure().is_none());
+        // The same map again proves nothing more.
+        played.arrived(290, &map(84_805_898, &[(7, 150), (9, 10)]));
+        assert_eq!(played.sure(), None);
+        played.arrived(290, &map(84_805_899, &[(7, 150), (9, 10)]));
+        assert_eq!(played.sure(), Some(7));
+        // Another character on this connection: it starts again from its first map.
+        played.arrived(290, &map(84_805_900, &[(12, 80)]));
+        assert_eq!(played.sure(), None);
+        // A team that moves together: two characters on every map, however many maps.
+        let mut team = Played::default();
+        for on in 0..10 {
+            team.arrived(290, &map(84_805_000 + on, &[(20, 200), (21, 200), (30 + on, 5)]));
+        }
+        assert_eq!((team.one(), team.sure()), (None, None));
     }
 
     #[test]

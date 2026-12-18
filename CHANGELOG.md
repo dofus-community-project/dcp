@@ -3,6 +3,29 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.5.4
+
+- « Mon commerce » ne montre plus les mêmes kamas sous deux personnages après une connexion. À
+  chaque connexion, le jeu donne tes kamas un instant avant de dire quel personnage tu as choisi :
+  ce premier relevé partait sous une marque provisoire, comme s'il venait d'un autre personnage.
+  Il attend maintenant ce choix sur ton PC, puis part avec ton personnage.
+- Une banque vidée de ses kamas affiche 0, et un personnage qui a tout dépensé aussi. Le jeu ne
+  dit pas un total à zéro, il l'omet : le logiciel gardait l'ancien montant, ou ne notait rien.
+- Le logiciel redémarré pendant que tu joues garde ton personnage, au lieu de noter tout le reste
+  de ta partie sous une marque provisoire. Pour ça, il garde sur ton PC, pour chaque connexion du
+  jeu encore ouverte, la marque de son personnage (`connections.json`, effacé ligne par ligne dès
+  que la connexion se ferme).
+- Le logiciel lancé alors que tu jouais déjà reconnaît ton personnage, si la collecte de fond est
+  allumée : c'est le seul présent dans la liste de chaque carte où tu arrives, sur au moins trois
+  cartes différentes. Tes notes partent alors sous ton personnage au lieu d'une marque provisoire
+  que le site ne peut pas compter. Une équipe qui se déplace ensemble laisse le doute, et rien
+  n'est pris. Rien de nouveau n'est écouté : ce sont les listes de la collecte de fond.
+- Des kamas qui reviennent à un montant déjà vu (4 578 500, puis 4 578 356, puis 4 578 500) sont
+  notés à chaque fois : le dernier relevé n'était pas noté.
+- Une banque et l'inventaire d'un personnage qui ne porte rien se confondent moins. Chaque note
+  de tes outils porte aussi la version du jeu, quand le logiciel la connaît, pour que le site
+  les départage lui-même. Rien de nouveau n'est écouté.
+
 ## 0.5.3
 
 - Le logiciel regarde toutes les dix minutes s'il existe une nouvelle version, au lieu de toutes les

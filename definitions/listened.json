@@ -143,6 +143,10 @@
      "messages": [
       "character_sheet"
      ]
+    },
+    {
+     "text": "quand le logiciel est lancé après ta connexion et que la collecte de fond est allumée : lequel des personnages présents sur ta carte est le tien, pour marquer tes notes",
+     "messages": []
     }
    ]
   },

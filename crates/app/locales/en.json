@@ -348,7 +348,7 @@
     },
     "tools": {
       "lead": "Four tools for you alone, on the site, in “My trades” (beta). Each one needs DCP to listen to a bit more of your game: the “?” says what.",
-      "route": "What your tools log is kept on your PC, 5,000 entries at most (the oldest deleted first). With an account connected, it goes to your account shortly after, then is deleted from your PC; with no account, it waits on your PC. On the site, only you see it, in “My trades”, and you can delete it there. Every send is in the log, marked “for you”.",
+      "route": "What your tools log is kept on your PC, 5,000 entries at most (the oldest deleted first). With an account connected, it goes to your account shortly after, then is deleted from your PC; with no account, it waits on your PC. On the site, only you see it, in “My trades”, and you can delete it there. Every send is in the log, marked “for you”. Each entry carries a mark of your character, worked out on your PC: it tells your characters apart without saying which they are.",
       "same_passive": "Same passive listening: nothing is sent to the game, nothing in it is changed.",
       "same_own": "For you alone: nothing from it goes into the shared prices, and it doesn't earn points.",
       "same_off": "Switched off, nothing more is logged, and what the tool still held on your PC is deleted. What's already on your account stays there until you delete it on the site.",

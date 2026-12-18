@@ -37,7 +37,7 @@ mod window;
 mod workshop;
 mod writing;
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -882,9 +882,8 @@ const SETTLE: Duration = Duration::from_secs(5);
 /// `None` when the list could not be read: nothing is concluded then). A connection that is
 /// listed no more has ended. A game holds one connection to its server: when the program of
 /// the connection that has just spoken (`current`) holds others, older, they are behind it,
-/// whether or not Windows still lists them for a moment. Returns the programs of the
-/// connections let go.
-fn settle(clients: &mut HashMap<(std::net::Ipv4Addr, u16), Client>, held: Option<&[owners::Held]>, current: (std::net::Ipv4Addr, u16), port: u16) -> Vec<u32> {
+/// whether or not Windows still lists them for a moment. Returns the connections let go.
+fn settle(clients: &mut HashMap<(std::net::Ipv4Addr, u16), Client>, held: Option<&[owners::Held]>, current: (std::net::Ipv4Addr, u16), port: u16) -> Vec<Client> {
     let Some(held) = held else {
         return Vec::new();
     };
@@ -896,16 +895,16 @@ fn settle(clients: &mut HashMap<(std::net::Ipv4Addr, u16), Client>, held: Option
         }
     }
     let mine = clients.get(&current).and_then(|client| client.program);
-    let mut gone = Vec::new();
-    clients.retain(|key, client| {
-        let ended = *key != current && program_of(key).is_none();
-        let replaced = *key != current && mine.is_some() && client.program == mine;
-        if ended || replaced {
-            gone.extend(client.program);
-        }
-        !(ended || replaced)
-    });
-    gone
+    let gone: Vec<_> = clients
+        .iter()
+        .filter(|(key, client)| {
+            let ended = **key != current && program_of(key).is_none();
+            let replaced = **key != current && mine.is_some() && client.program == mine;
+            ended || replaced
+        })
+        .map(|(key, _)| *key)
+        .collect();
+    gone.into_iter().filter_map(|key| clients.remove(&key)).collect()
 }
 
 /// Whether what the server says on a connection may reach the overlay: the connection must
@@ -933,28 +932,153 @@ struct Client {
     heard: Instant,
     /// The program that holds this connection, once Windows has told.
     program: Option<u32>,
-    /// What tells this character's notes from another's, without saying who it is (see `personal::Sources`).
-    source: String,
+    /// What tells this character's notes from another's, without saying who it is (see
+    /// `personal::Sources`), with the version of the game, and the notes held until both are
+    /// known (see `personal::Stamp`).
+    stamp: personal::Stamp,
+    /// Whether what a run before kept of this connection has been looked for (see `personal::Connections`).
+    looked_up: bool,
+    /// Whether the game said on this connection which character was chosen: what the map
+    /// lists tell is then not needed (see `Client::recognised`).
+    chosen_seen: bool,
+    /// The type name of the last message the game received on this connection, to tell the
+    /// version of the game (see `fights::Fights::version_of`).
+    heard_last: String,
     /// The character played, as the map lists tell it, for the background sharing (see `background::Played`).
     played: background::Played,
 }
 
 impl Default for Client {
     fn default() -> Self {
-        Self { session: contribute::Session::default(), owned: HashMap::new(), selling: selling::Selling::default(), kamas: None, heard: Instant::now(), program: None, source: personal::Sources::passing(), played: background::Played::default() }
+        Self {
+            session: contribute::Session::default(),
+            owned: HashMap::new(),
+            selling: selling::Selling::default(),
+            kamas: None,
+            heard: Instant::now(),
+            program: None,
+            stamp: personal::Stamp::default(),
+            looked_up: false,
+            chosen_seen: false,
+            heard_last: String::new(),
+            played: background::Played::default(),
+        }
     }
 }
 
 impl Client {
-    /// The game has just said which character this connection plays. When it is another
-    /// than before (the player went back to choose one), nothing known of the previous one
-    /// is theirs: items, listings, kamas and pending requests are let go, and the notes take
-    /// the new character's mark.
-    fn plays(&mut self, source: String) {
-        if self.source != source {
-            *self = Client { program: self.program, source, ..Client::default() };
+    /// The game has just said, at `at`, which character this connection plays. When it is
+    /// another than before (the player went back to choose one), nothing known of the previous
+    /// one is theirs: items, listings, kamas and pending requests are let go, what the previous
+    /// one's notes still held leaves with its mark, and the notes take the new character's.
+    /// Notes held before any character was known take this one's mark (see `personal::Stamp`).
+    fn plays(&mut self, source: String, at: u64, notes: &personal::Notes) {
+        if self.stamp.source == source {
+            self.chosen_seen = true;
+            return;
         }
+        let mut stamp = std::mem::take(&mut self.stamp);
+        if stamp.known {
+            stamp.end(notes);
+            stamp = stamp.next();
+        }
+        stamp.chosen(notes, source, at);
+        *self = Client { program: self.program, looked_up: self.looked_up, chosen_seen: true, stamp, ..Client::default() };
     }
+
+    /// The application was started after the character was chosen: the map lists tell which
+    /// one this connection plays, once they leave no doubt (see `background::Played::sure`),
+    /// and its notes then take that character's mark as if the choice had been seen. A mark a
+    /// run before kept gives way to it. The choice, when the game says it, always wins: once it
+    /// has been seen, the lists are not asked. Returns whether the mark has changed.
+    fn recognised(&mut self, sources: &personal::Sources, at: u64, notes: &personal::Notes) -> bool {
+        let Some(source) = self.played.sure().filter(|_| !self.chosen_seen).map(|identifier| sources.of(identifier)) else {
+            return false;
+        };
+        if self.stamp.source == source {
+            return false;
+        }
+        if self.stamp.known {
+            self.stamp.end(notes);
+            self.stamp = self.stamp.next();
+        }
+        self.stamp.chosen(notes, source, at);
+        true
+    }
+
+    /// The connection has ended: what its notes still held leaves as it is.
+    fn ended(mut self, notes: &personal::Notes) {
+        self.stamp.end(notes);
+    }
+}
+
+/// Keeps what a connection plays for a run to come (see `personal::Connections`), once its
+/// character and the program that holds it are known.
+fn remember(connections: &mut personal::Connections, key: (std::net::Ipv4Addr, u16), client: &Client, at: u64) {
+    if let (Some(program), true) = (client.program, client.stamp.known) {
+        connections.keep(personal::Kept { server: key.0, port: key.1, program, source: client.stamp.source.clone(), build: client.stamp.build.clone(), since: at });
+    }
+}
+
+/// What the game's inventory messages are, by their type name, as heard since the application
+/// started.
+///
+/// The game words the character's stock and the bank's the same way, and leaves out a total of
+/// kamas that is zero. A type of message that has carried a total is a whole stock: when it
+/// comes without one, the total is zero. A type that never has is not taken for one: the game
+/// also tells an item that comes or goes in a message of the same shape, without kamas, and
+/// that one is not a whole stock. A type that has carried something worn is the character's.
+#[derive(Default)]
+struct Stocks {
+    whole: HashSet<String>,
+    carried: HashSet<String>,
+}
+
+/// A whole stock, as read from its message.
+#[derive(Debug, PartialEq)]
+struct Stock {
+    kind: &'static str,
+    kamas: u64,
+    /// Whether the game wrote the total: a total of zero it left out is written in the note
+    /// (see `protocol::with_zero`).
+    told: bool,
+}
+
+/// Type names of whole stocks remembered at most: the game has a few.
+const STOCK_TYPES: usize = 64;
+
+impl Stocks {
+    /// What an inventory message of type `type_name` is: `None` when it is not a whole stock.
+    /// `known`: the character's kamas as last told. The bank holds nothing worn and its kamas
+    /// are not the character's; when the character's kamas are not known and nothing tells the
+    /// two apart, the note says so, and the message is kept all the same.
+    fn read(&mut self, type_name: &str, found: &Recognised, known: Option<u64>) -> Option<Stock> {
+        let slots = found.content.get("slots").map(protocol::Value::list).unwrap_or_default();
+        let told = found.content.get("kamas").and_then(protocol::Value::number);
+        if told.is_some() && self.whole.len() < STOCK_TYPES {
+            self.whole.insert(type_name.to_owned());
+        }
+        let kamas = told.or_else(|| self.whole.contains(type_name).then_some(0))?;
+        let stored = slots.iter().all(|slot| slot.get("position").and_then(protocol::Value::number) == Some(STORED) && slot.get("mark").is_none());
+        if !stored && self.carried.len() < STOCK_TYPES {
+            self.carried.insert(type_name.to_owned());
+        }
+        let kind = match known {
+            _ if !stored || self.carried.contains(type_name) => personal::INVENTORY,
+            Some(known) if known == kamas => personal::INVENTORY,
+            Some(_) => personal::BANK,
+            None => personal::STOCK,
+        };
+        Some(Stock { kind, kamas, told: told.is_some() })
+    }
+}
+
+/// The character a message says was chosen, by the number the game gives it.
+fn chosen_character(found: &Recognised) -> Option<u64> {
+    if found.name != "character_chosen" {
+        return None;
+    }
+    found.content.get("chosen")?.get("character")?.get("identifier")?.number()
 }
 
 /// The numbers a message keeps under `name`.
@@ -1025,6 +1149,10 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
     // A replayed recording is old: nothing of it is shared or kept as the player's own. Nor is
     // anything a trial copy hears while it records a visit (see `debug`).
     let replaying = settings::variable("REPLAY").is_some() || debug::recording();
+    // What each connection still open plays, from one run to the next; and what the game's
+    // inventory messages are. Nothing of a recording is kept.
+    let mut connections = personal::Connections::open(if replaying { None } else { personal::connections_file() });
+    let mut stocks = Stocks::default();
     // Where the games stand, asked of Windows every second; what is heard only backs it up.
     let heard = presence::Heard::default();
     let (named, names) = (servers.clone(), Definitions::parse(BUNDLED).expect("bundled definitions are valid"));
@@ -1127,19 +1255,50 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
             if replayed.is_none() && (!clients.contains_key(&key) || settled.elapsed() >= SETTLE) {
                 settled = Instant::now();
                 clients.entry(key).or_default().heard = Instant::now();
-                let gone = settle(&mut clients, owners::connections().as_deref(), key, record.server.port());
+                let held = owners::connections();
+                let gone = settle(&mut clients, held.as_deref(), key, record.server.port());
                 // What the overlay showed came from a connection that is no more: it goes too.
-                if gone.contains(&front.program.load(Ordering::Relaxed)) {
+                if gone.iter().any(|client| client.program == Some(front.program.load(Ordering::Relaxed))) {
                     front.turns.fetch_add(1, Ordering::Relaxed);
                     interest.forget();
                     marks.forget();
                     let _ = app.emit_to("overlay", "front", ());
                 }
+                gone.into_iter().for_each(|client| client.ended(&notes));
+                if let Some(held) = &held {
+                    let port = record.server.port();
+                    connections.settle(&held.iter().filter(|one| one.remote_port == port).map(|one| (one.remote, one.local_port, one.program)).collect::<Vec<_>>());
+                }
             }
-            clients.retain(|other, client| *other == key || client.heard.elapsed() < LIVE);
+            let silent: Vec<_> = clients.iter().filter(|(other, client)| **other != key && client.heard.elapsed() >= LIVE).map(|(other, _)| *other).collect();
+            silent.iter().filter_map(|other| clients.remove(other)).for_each(|client| client.ended(&notes));
             let games = clients.len().max(1) + usize::from(!clients.contains_key(&key));
             let client = clients.entry(key).or_default();
             client.heard = Instant::now();
+            // A connection the game had already opened when the application started: the
+            // character it played, when a run before kept it.
+            if let (false, false, Some(program)) = (client.looked_up, client.stamp.known, client.program) {
+                client.looked_up = true;
+                if let Some(kept) = connections.resume(key.0, key.1, program, || owners::started(program)) {
+                    client.stamp.chosen(&notes, kept.source, record.unix_ms);
+                    if !kept.build.is_empty() && client.stamp.build.is_empty() {
+                        client.stamp.version(&notes, kept.build, record.unix_ms);
+                    }
+                }
+            }
+            // The version of the game this connection speaks, told by the names of its messages.
+            if record.incoming {
+                if client.stamp.build.is_empty() {
+                    if let Some(game) = fought.version_of(&client.heard_last, &type_name) {
+                        client.stamp.version(&notes, game, record.unix_ms);
+                        let tools = chosen.get();
+                        if tools.follow_trade || tools.follow_forge || tools.follow_profit {
+                            remember(&mut connections, key, client, record.unix_ms);
+                        }
+                    }
+                }
+                client.heard_last.clone_from(&type_name);
+            }
             // Is this the game the player is in? Only then does what it is told reach the
             // overlay. A connection whose program is not known is only trusted when it is
             // the only game there is: better nothing shown than something about another game.
@@ -1177,24 +1336,28 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                         behind.saw(&tools, server, record.unix_ms, &found.content);
                         if found.name == "map_actors" {
                             client.played.arrived(server, &found.content);
+                            if client.recognised(&sources, record.unix_ms, &notes) && !replaying && (tools.follow_trade || tools.follow_forge || tools.follow_profit) {
+                                remember(&mut connections, key, client, record.unix_ms);
+                            }
                         }
                     }
                 }
                 // The character this connection plays, when the game has just said so.
-                if found.name == "character_chosen" {
-                    let told = found.content.get("chosen").and_then(|chosen| chosen.get("character")).and_then(|character| character.get("identifier")).and_then(protocol::Value::number);
-                    if let Some(identifier) = told {
-                        // Another character than the one this connection played: nothing
-                        // known of the previous one is theirs.
-                        client.plays(sources.of(identifier));
+                if let Some(identifier) = chosen_character(&found) {
+                    // Another character than the one this connection played: nothing known of
+                    // the previous one is theirs. What was held until now takes this one's mark.
+                    client.plays(sources.of(identifier), record.unix_ms, &notes);
+                    if !replaying && (tools.follow_trade || tools.follow_forge || tools.follow_profit) {
+                        remember(&mut connections, key, client, record.unix_ms);
                     }
                 }
-                let source = client.source.clone();
                 // A note for the player's own tools: taken only when one that is on needs it.
-                // It is the message as it came, reduced to the fields the definitions name.
-                let note = |kind: &str, reference: u64, body: Option<Vec<u8>>| {
+                // It is the message as it came, reduced to the fields the definitions name. It
+                // leaves with this connection's mark once the character is known (see below).
+                let mut noted = Vec::new();
+                let mut note = |kind: &str, reference: u64, body: Option<Vec<u8>>| {
                     if let (Some(server), Some(body)) = (server.filter(|_| tools.keeps(kind) && !replaying), body) {
-                        notes.add(contribute::Reading::new(server, record.unix_ms, kind, reference, &type_name, &body).from_source(&source));
+                        noted.push(contribute::Reading::new(server, record.unix_ms, kind, reference, &type_name, &body));
                     }
                 };
                 let observed = client.session.observe(&found);
@@ -1250,9 +1413,11 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                     "purchase_notice" => note(personal::PURCHASE, numbers(&found, "values").first().copied().unwrap_or(0), described(body)),
                     "sale_notice" => note(personal::SALE, numbers(&found, "values").get(1).copied().unwrap_or(0), described(body)),
                     "offline_sales" => note(personal::SOLD_AWAY, found.content.get("sales").map_or(0, |sales| sales.list().len() as u64), described(body)),
+                    // The sheet always comes whole: without a total of kamas, the total is zero.
                     "character_sheet" => {
-                        client.kamas = found.content.get("sheet").and_then(|sheet| sheet.get("kamas")).and_then(protocol::Value::number).or(client.kamas);
-                        note(personal::SHEET, 0, described(body));
+                        let told = found.content.get("sheet").and_then(|sheet| sheet.get("kamas")).and_then(protocol::Value::number);
+                        client.kamas = Some(told.unwrap_or(0));
+                        note(personal::SHEET, 0, described(body).and_then(|plain| if told.is_some() { Some(plain) } else { protocol::with_zero(&plain, &[3, 3]) }));
                     }
                     // A listing put up or repriced is noted as told; one gone only when it is
                     // a listing that was known, its message being too plain to be trusted alone.
@@ -1262,25 +1427,20 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                 }
                 if found.name == "inventory" {
                     let slots = found.content.get("slots").map(protocol::Value::list).unwrap_or_default();
-                    // With a total of kamas the message is a whole stock: the character's, or
-                    // the bank's, which the game words the same way. The bank holds nothing
-                    // worn and its kamas are not the character's. When the character's kamas
-                    // are not known the two cannot always be told apart: the note says so,
-                    // and the message is kept all the same.
-                    if let Some(kamas) = found.content.get("kamas").and_then(protocol::Value::number) {
-                        let stored = slots.iter().all(|slot| slot.get("position").and_then(protocol::Value::number) == Some(STORED) && slot.get("mark").is_none());
-                        let kind = match client.kamas {
-                            _ if !stored => personal::INVENTORY,
-                            Some(known) if known == kamas => personal::INVENTORY,
-                            Some(_) => personal::BANK,
-                            None => personal::STOCK,
-                        };
+                    // A whole stock: the character's, or the bank's, which the game words the
+                    // same way (see `Stocks`). The note carries the type name of the message,
+                    // which tells them apart where this cannot.
+                    let stock = stocks.read(&type_name, &found, client.kamas);
+                    if let Some(&Stock { kind, kamas, told }) = stock.as_ref() {
                         if kind == personal::INVENTORY {
                             client.kamas = Some(kamas);
                         }
                         // The items are for buying and reselling, the kamas for the profits:
                         // a tool that is off does not get its part of the message.
                         let mut plain = described(body);
+                        if !told {
+                            plain = plain.and_then(|plain| protocol::with_zero(&plain, &[3]));
+                        }
                         if !tools.follow_trade {
                             plain = plain.and_then(|plain| protocol::without_field(&plain, 1));
                         }
@@ -1290,7 +1450,7 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                         note(kind, slots.len() as u64, plain);
                         client.owned.retain(|_, (_, _, banked)| *banked != (kind == personal::BANK));
                     }
-                    let banked = found.content.get("kamas").is_some() && client.kamas.is_some_and(|known| Some(known) != found.content.get("kamas").and_then(protocol::Value::number));
+                    let banked = stock.is_some_and(|stock| stock.kind == personal::BANK);
                     for slot in slots {
                         let Some(item) = slot.get("item") else {
                             continue;
@@ -1320,6 +1480,8 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                         _ => {}
                     }
                 }
+                // What this message noted leaves with the character's mark, or waits for it.
+                noted.into_iter().for_each(|reading| client.stamp.note(&notes, reading, record.unix_ms));
                 if found.name == "item_offers" {
                     if let Some(item) = market::open_item(&found) {
                         if shown {
@@ -1336,6 +1498,8 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                     }
                 }
             }
+            // What this connection's notes held leaves once its character is known, or past its bound.
+            client.stamp.tick(&notes, record.unix_ms);
             if reported.elapsed() >= REPORT {
                 publish(app, &reading);
                 reported = Instant::now();
@@ -1381,33 +1545,249 @@ mod tests {
         let on_first = clients.entry(first).or_default();
         on_first.owned.insert(7, (2438, vec![(126, 40)], false));
         on_first.kamas = Some(5_000);
-        let mark = on_first.source.clone();
+        let mark = on_first.stamp.source.clone();
         assert!(settle(&mut clients, Some(&[held(50_001, [10, 0, 0, 1], 4_000)]), first, 5555).is_empty());
         assert_eq!(clients[&first].program, Some(4_000));
         // The same game connects to another server. Windows still lists the first connection
         // for a moment: it is let go all the same, at once.
         clients.entry(second).or_default();
         let gone = settle(&mut clients, Some(&[held(50_001, [10, 0, 0, 1], 4_000), held(50_002, [10, 0, 0, 2], 4_000)]), second, 5555);
-        assert_eq!(gone, vec![4_000]);
+        assert_eq!(gone.iter().map(|client| client.program).collect::<Vec<_>>(), vec![Some(4_000)]);
         assert_eq!(clients.keys().copied().collect::<Vec<_>>(), vec![second]);
         // Nothing of the first server came along: no item, no kamas, not even the mark.
         let now = &clients[&second];
-        assert!(now.owned.is_empty() && now.kamas.is_none() && now.source != mark && now.program == Some(4_000));
+        assert!(now.owned.is_empty() && now.kamas.is_none() && now.stamp.source != mark && now.program == Some(4_000));
     }
 
     #[test]
     fn another_character_on_the_same_connection_starts_from_nothing() {
-        let sources = personal::Sources::open(None);
+        let (sources, notes) = (personal::Sources::open(None), personal::Notes::open(None));
         let mut client = Client { program: Some(4_000), ..Client::default() };
-        client.plays(sources.of(111));
+        client.plays(sources.of(111), 1_000, &notes);
         client.owned.insert(7, (2438, vec![(126, 40)], false));
         client.kamas = Some(5_000);
         // The game says the same character again: nothing changes.
-        client.plays(sources.of(111));
-        assert!(client.owned.len() == 1 && client.kamas == Some(5_000) && client.source == sources.of(111));
+        client.plays(sources.of(111), 2_000, &notes);
+        assert!(client.owned.len() == 1 && client.kamas == Some(5_000) && client.stamp.source == sources.of(111));
         // Another character: its mark, and nothing of the first one's.
-        client.plays(sources.of(222));
-        assert!(client.owned.is_empty() && client.kamas.is_none() && client.source == sources.of(222) && client.program == Some(4_000));
+        client.plays(sources.of(222), 3_000, &notes);
+        assert!(client.owned.is_empty() && client.kamas.is_none() && client.stamp.source == sources.of(222) && client.program == Some(4_000));
+    }
+
+    #[test]
+    fn a_kamas_reading_before_the_choice_takes_the_chosen_characters_mark() {
+        let (sources, notes) = (personal::Sources::open(None), personal::Notes::open(None));
+        let mut client = Client { program: Some(4_000), ..Client::default() };
+        // The sheet with the kamas, 40 ms before the game says which character was chosen.
+        client.stamp.note(&notes, contribute::Reading::new(290, 1_000_000, personal::SHEET, 0, "kwb", &[26, 2, 24, 7]), 1_000_000);
+        client.plays(sources.of(111), 1_000_040, &notes);
+        client.stamp.tick(&notes, 1_000_040 + 10_000);
+        let waiting = notes.all();
+        assert_eq!(waiting.len(), 1);
+        assert_eq!(waiting[0].source, Some(sources.of(111)));
+        // The player goes back to choose another character before the version is known: the
+        // first one's notes leave with its mark, the second one's with the second's.
+        let notes = personal::Notes::open(None);
+        let mut client = Client::default();
+        client.plays(sources.of(111), 0, &notes);
+        client.stamp.note(&notes, contribute::Reading::new(290, 10, personal::SHEET, 0, "kwb", &[26, 2, 24, 7]), 10);
+        client.plays(sources.of(222), 20, &notes);
+        client.stamp.note(&notes, contribute::Reading::new(290, 30, personal::SHEET, 0, "kwb", &[26, 2, 24, 8]), 30);
+        client.ended(&notes);
+        assert_eq!(notes.all().iter().map(|note| note.source.clone().unwrap()).collect::<Vec<_>>(), vec![sources.of(111), sources.of(222)]);
+    }
+
+    /// What the game lists of a map the player arrives on: its number and the players on it.
+    fn map_list(on: u64, players: &[u64]) -> protocol::Value {
+        use protocol::Value;
+        let record = |pairs: Vec<(&str, Value)>| Value::Record(pairs.into_iter().map(|(name, value)| (name.to_owned(), value)).collect());
+        let rank = record(vec![("level", Value::Number(100))]);
+        let player = |identifier: u64| {
+            let who = record(vec![("player", record(vec![("details", record(vec![("rank", rank.clone())]))]))]);
+            let look = record(vec![("skins", Value::List(vec![Value::Number(91)]))]);
+            record(vec![("identifier", Value::Number(identifier)), ("actor", record(vec![("look", look), ("who", who)]))])
+        };
+        record(vec![("map", Value::Number(on)), ("characters", Value::List(players.iter().map(|&identifier| player(identifier)).collect()))])
+    }
+
+    #[test]
+    fn a_connection_never_seen_choosing_gets_its_mark_after_enough_map_lists() {
+        let (sources, notes) = (personal::Sources::open(None), personal::Notes::open(None));
+        // The application started while the game was already playing: no choice will be seen.
+        let mut client = Client::default();
+        client.stamp.note(&notes, contribute::Reading::new(290, 0, personal::SHEET, 0, "kwb", &[26, 2, 24, 7]), 0);
+        for (at, (on, players)) in [(84_805_897, &[7, 8][..]), (84_805_898, &[7][..]), (84_805_898, &[7, 9][..])].into_iter().enumerate() {
+            client.played.arrived(290, &map_list(on, players));
+            assert!(!client.recognised(&sources, at as u64 * 1000, &notes), "sure too early, on the list {at}");
+        }
+        // A third map: the one character in every list is taken, and what was held takes its mark.
+        client.played.arrived(290, &map_list(84_805_899, &[7, 9]));
+        assert!(client.recognised(&sources, 5_000, &notes));
+        client.stamp.tick(&notes, 15_000);
+        assert_eq!(notes.all().iter().map(|note| note.source.clone().unwrap()).collect::<Vec<_>>(), vec![sources.of(7)]);
+        // The game then says another character was chosen: the choice wins, and the lists that
+        // follow are not asked again.
+        client.plays(sources.of(12), 20_000, &notes);
+        for on in 0..5 {
+            client.played.arrived(290, &map_list(84_806_000 + on, &[7]));
+            assert!(!client.recognised(&sources, 21_000 + on, &notes));
+        }
+        assert_eq!(client.stamp.source, sources.of(12));
+        // A mark a run before kept gives way to what the lists tell.
+        let mut resumed = Client::default();
+        resumed.stamp.chosen(&notes, sources.of(40), 0);
+        for on in 0..3 {
+            resumed.played.arrived(290, &map_list(84_807_000 + on, &[41, 50 + on]));
+        }
+        assert!(resumed.recognised(&sources, 3_000, &notes) && resumed.stamp.source == sources.of(41));
+    }
+
+    #[test]
+    fn a_team_moving_together_leaves_the_connection_unknown() {
+        let (sources, notes) = (personal::Sources::open(None), personal::Notes::open(None));
+        let mut client = Client::default();
+        let passing = client.stamp.source.clone();
+        client.stamp.note(&notes, contribute::Reading::new(290, 0, personal::SHEET, 0, "kwb", &[26, 2, 24, 7]), 0);
+        // Two characters on every map, however many maps: neither is taken.
+        for on in 0..20 {
+            client.played.arrived(290, &map_list(84_805_000 + on, &[20, 21, 30 + on]));
+            assert!(!client.recognised(&sources, on * 60_000, &notes));
+        }
+        assert!(!client.stamp.known && notes.all().is_empty());
+        // Held within the same bound as any connection whose character is not known.
+        client.stamp.tick(&notes, 30 * 60 * 1000);
+        assert_eq!(notes.all().iter().map(|note| note.source.clone().unwrap()).collect::<Vec<_>>(), vec![passing]);
+    }
+
+    /// An inventory message as the game words it: its slots (position, item type, instance),
+    /// then its kamas when it says them.
+    fn inventory(slots: &[(u64, u64, u64)], kamas: Option<u64>) -> Vec<u8> {
+        fn varint(mut value: u64, out: &mut Vec<u8>) {
+            while value >= 0x80 {
+                out.push(value as u8 | 0x80);
+                value >>= 7;
+            }
+            out.push(value as u8);
+        }
+        fn bytes(field: u64, content: &[u8], out: &mut Vec<u8>) {
+            varint(field << 3 | 2, out);
+            varint(content.len() as u64, out);
+            out.extend_from_slice(content);
+        }
+        let mut out = Vec::new();
+        for (position, kind, instance) in slots {
+            let mut item = Vec::new();
+            for (field, value) in [(6, *kind), (4, *instance), (5, 1)] {
+                varint(field << 3, &mut item);
+                varint(value, &mut item);
+            }
+            let mut slot = vec![8];
+            varint(*position, &mut slot);
+            bytes(2, &item, &mut slot);
+            bytes(1, &slot, &mut out);
+        }
+        if let Some(kamas) = kamas {
+            varint(3 << 3, &mut out);
+            varint(kamas, &mut out);
+        }
+        out
+    }
+
+    #[test]
+    fn an_emptied_bank_is_noted_with_zero() {
+        let definitions = Definitions::parse(BUNDLED).unwrap();
+        let read = |body: &[u8]| definitions.recognise(Direction::In, body).filter(|found| found.name == "inventory").expect("inventory");
+        let mut stocks = Stocks::default();
+        let bank: Vec<(u64, u64, u64)> = (0..12).map(|at| (STORED, 2_400 + at, 9_000 + at)).collect();
+        let mut carried = bank.clone();
+        carried.push((3, 8_000, 9_900)); // a ring worn
+        // The character's stock, then the bank's, each with its kamas, then the bank emptied of its kamas.
+        assert_eq!(stocks.read("iuf", &read(&inventory(&carried, Some(848_013))), None), Some(Stock { kind: personal::INVENTORY, kamas: 848_013, told: true }));
+        assert_eq!(stocks.read("ivv", &read(&inventory(&bank, Some(23_970))), Some(848_013)), Some(Stock { kind: personal::BANK, kamas: 23_970, told: true }));
+        let emptied = inventory(&bank, None);
+        let stock = stocks.read("ivv", &read(&emptied), Some(848_013));
+        assert_eq!(stock, Some(Stock { kind: personal::BANK, kamas: 0, told: false }));
+        // What is noted says zero, and can be read again as the same message.
+        let noted = protocol::with_zero(&definitions.described(Direction::In, &emptied).unwrap(), &[3]).unwrap();
+        assert_eq!(read(&noted).content.get("kamas").and_then(protocol::Value::number), Some(0));
+        // An item that comes or goes, in a message of the same shape that never carries kamas: not a stock.
+        assert_eq!(stocks.read("iuu", &read(&inventory(&bank[..1].repeat(3), None)), Some(848_013)), None);
+        // The character, all their items put away and their kamas spent: still the character's.
+        assert_eq!(stocks.read("iuf", &read(&inventory(&bank, None)), Some(848_013)), Some(Stock { kind: personal::INVENTORY, kamas: 0, told: false }));
+        // Before anything is known: as before, a stock with kamas is noted, one without is not.
+        let mut fresh = Stocks::default();
+        assert_eq!(fresh.read("ivv", &read(&emptied), None), None);
+        assert_eq!(fresh.read("ivv", &read(&inventory(&bank, Some(5))), None), Some(Stock { kind: personal::STOCK, kamas: 5, told: true }));
+    }
+
+    #[test]
+    fn a_character_with_nothing_worn_is_not_taken_for_the_bank() {
+        let definitions = Definitions::parse(BUNDLED).unwrap();
+        let read = |body: &[u8]| definitions.recognise(Direction::In, body).expect("inventory");
+        let mut stocks = Stocks::default();
+        let stored: Vec<(u64, u64, u64)> = (0..12).map(|at| (STORED, 2_400 + at, 9_000 + at)).collect();
+        let mut carried = stored.clone();
+        carried.push((3, 8_000, 9_900));
+        stocks.read("iuf", &read(&inventory(&carried, Some(1_000))), None);
+        // The ring taken off and kamas spent elsewhere: the type of the message says it is the character's.
+        assert_eq!(stocks.read("iuf", &read(&inventory(&stored, Some(900))), Some(1_000)).map(|stock| stock.kind), Some(personal::INVENTORY));
+        // Another type with all put away and other kamas: the bank, as before.
+        assert_eq!(stocks.read("ivv", &read(&inventory(&stored, Some(5))), Some(900)).map(|stock| stock.kind), Some(personal::BANK));
+    }
+
+    /// A recorded login (the file `DCP_BENCH_LOGIN` names, written as `trace.jsonl` is): the
+    /// game tells the kamas before the character, and the first note of kamas carries the
+    /// character's mark all the same.
+    #[test]
+    fn a_recorded_login_notes_its_first_kamas_under_the_character() {
+        let Some(file) = std::env::var_os("DCP_BENCH_LOGIN") else {
+            return;
+        };
+        let definitions = Definitions::parse(BUNDLED).unwrap();
+        let (sources, notes) = (personal::Sources::open(None), personal::Notes::open(None));
+        let (mut client, mut stocks) = (Client::default(), Stocks::default());
+        let (mut first_kamas, mut chosen) = (None, None);
+        for line in std::fs::read_to_string(&file).expect("recording").lines() {
+            let Ok(entry) = serde_json::from_str::<serde_json::Value>(line) else {
+                continue;
+            };
+            let (Some(true), Some(raw), Some(t)) = (entry["in"].as_bool(), entry["raw"].as_str(), entry["t"].as_f64()) else {
+                continue;
+            };
+            let at = (t * 1000.0).round() as u64;
+            let frame: Vec<u8> = (0..raw.len() / 2).filter_map(|i| u8::from_str_radix(&raw[2 * i..2 * i + 2], 16).ok()).collect();
+            let Some((type_name, body)) = typed_payload(&frame) else {
+                continue;
+            };
+            let Some(found) = definitions.recognise(Direction::In, body) else {
+                client.stamp.tick(&notes, at);
+                continue;
+            };
+            if let Some(identifier) = chosen_character(&found) {
+                chosen.get_or_insert((identifier, at));
+                client.plays(sources.of(identifier), at, &notes);
+            }
+            let plain = definitions.described(Direction::In, body).unwrap();
+            if found.name == "character_sheet" {
+                first_kamas.get_or_insert(at);
+                client.stamp.note(&notes, contribute::Reading::new(290, at, personal::SHEET, 0, &type_name, &plain), at);
+            }
+            if found.name == "inventory" {
+                if let Some(stock) = stocks.read(&type_name, &found, client.kamas) {
+                    client.stamp.note(&notes, contribute::Reading::new(290, at, stock.kind, 0, &type_name, &plain), at);
+                }
+            }
+            client.stamp.tick(&notes, at);
+        }
+        client.ended(&notes);
+        let ((identifier, chosen_at), first_kamas) = (chosen.expect("a character chosen"), first_kamas.expect("kamas told"));
+        assert!(first_kamas < chosen_at, "the kamas came after the choice: this recording shows nothing");
+        let waiting = notes.all();
+        let first = waiting.iter().find(|note| note.kind == personal::SHEET).expect("the kamas noted");
+        assert_eq!(first.at, first_kamas as f64 / 1000.0);
+        assert_eq!(first.source, Some(sources.of(identifier)));
+        assert!(waiting.iter().all(|note| note.source == Some(sources.of(identifier))));
+        eprintln!("kamas told {} ms before the character; {} notes, all under the character's mark", chosen_at - first_kamas, waiting.len());
     }
 
     #[test]
@@ -1420,7 +1800,7 @@ mod tests {
         assert_eq!(clients.len(), 8);
         // The third game is closed: Windows lists its connection no more.
         let left: Vec<owners::Held> = listed.iter().copied().filter(|one| one.local_port != keys[2].1).collect();
-        assert_eq!(settle(&mut clients, Some(&left), keys[0], 5555), vec![4_008]);
+        assert_eq!(settle(&mut clients, Some(&left), keys[0], 5555).iter().map(|client| client.program).collect::<Vec<_>>(), vec![Some(4_008)]);
         assert!(clients.len() == 7 && !clients.contains_key(&keys[2]));
         // The list could not be read: nothing is concluded, nobody is let go.
         assert!(settle(&mut clients, None, keys[0], 5555).is_empty());

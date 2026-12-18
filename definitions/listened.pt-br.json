@@ -143,6 +143,10 @@
      "messages": [
       "character_sheet"
      ]
+    },
+    {
+     "text": "quando o programa é aberto depois que você se conectou e a coleta em segundo plano está ligada: qual dos personagens presentes no seu mapa é o seu, para marcar seus registros",
+     "messages": []
     }
    ]
   },

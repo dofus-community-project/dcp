@@ -143,6 +143,10 @@
      "messages": [
       "character_sheet"
      ]
+    },
+    {
+     "text": "cuando el programa se abre después de conectarte y la recopilación en segundo plano está activada: cuál de los personajes presentes en tu mapa es el tuyo, para marcar tus notas",
+     "messages": []
     }
    ]
   },

@@ -12,7 +12,7 @@ mod definitions;
 mod matcher;
 
 pub use definitions::{Definitions, Direction, Server};
-pub use matcher::{without_field, Recognised, Value};
+pub use matcher::{with_zero, without_field, Recognised, Value};
 
 /// The definitions shipped with this build, used until newer ones are downloaded.
 pub const BUNDLED: &str = include_str!("../../../definitions/messages.json");

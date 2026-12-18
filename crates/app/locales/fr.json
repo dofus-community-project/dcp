@@ -348,7 +348,7 @@
     },
     "tools": {
       "lead": "Quatre outils pour toi seul, sur le site, dans « Mon commerce » (bêta). Chacun a besoin que DCP écoute un peu plus de ton jeu : le « ? » dit quoi.",
-      "route": "Ce que tes outils notent est gardé sur ton PC, 5 000 notes au plus (les plus anciennes effacées d'abord). Compte connecté, ça part sur ton compte peu après, puis s'efface de ton PC ; sans compte, ça attend sur ton PC. Sur le site, toi seul le vois, dans « Mon commerce », et tu peux l'y effacer. Chaque envoi est dans le journal, marqué « pour toi ».",
+      "route": "Ce que tes outils notent est gardé sur ton PC, 5 000 notes au plus (les plus anciennes effacées d'abord). Compte connecté, ça part sur ton compte peu après, puis s'efface de ton PC ; sans compte, ça attend sur ton PC. Sur le site, toi seul le vois, dans « Mon commerce », et tu peux l'y effacer. Chaque envoi est dans le journal, marqué « pour toi ». Chaque note porte une marque de ton personnage, calculée sur ton PC : elle sépare tes personnages sans dire lesquels.",
       "same_passive": "Même écoute passive : rien n'est envoyé au jeu, rien n'y est modifié.",
       "same_own": "Pour toi seul : rien n'en va dans les prix partagés, et ça ne rapporte pas de points.",
       "same_off": "Éteint, plus rien n'est noté, et ce que l'outil gardait encore sur ton PC est effacé. Ce qui est déjà sur ton compte y reste, tant que tu ne l'effaces pas sur le site.",

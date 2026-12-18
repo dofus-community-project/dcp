@@ -348,7 +348,7 @@
     },
     "tools": {
       "lead": "Quatro ferramentas só para você, no site, em “Meu comércio” (beta). Cada uma precisa que o DCP escute um pouco mais do seu jogo: o “?” diz o quê.",
-      "route": "O que suas ferramentas anotam fica guardado no seu PC, 5.000 registros no máximo (os mais antigos apagados primeiro). Com a conta conectada, vai para a sua conta logo depois, e some do seu PC; sem conta, fica esperando no seu PC. No site, só você vê, em “Meu comércio”, e pode apagar por lá. Cada envio está no diário, marcado “para você”.",
+      "route": "O que suas ferramentas anotam fica guardado no seu PC, 5.000 registros no máximo (os mais antigos apagados primeiro). Com a conta conectada, vai para a sua conta logo depois, e some do seu PC; sem conta, fica esperando no seu PC. No site, só você vê, em “Meu comércio”, e pode apagar por lá. Cada envio está no diário, marcado “para você”. Cada registro leva uma marca do seu personagem, calculada no seu PC: ela separa seus personagens sem dizer quais são.",
       "same_passive": "A mesma escuta passiva: nada é enviado ao jogo, nada é modificado nele.",
       "same_own": "Só para você: nada disso entra nos preços compartilhados, e não dá pontos.",
       "same_off": "Desligada, nada mais é anotado, e o que a ferramenta ainda guardava no seu PC é apagado. O que já está na sua conta fica lá, enquanto você não apagar no site.",

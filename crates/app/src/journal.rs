@@ -84,9 +84,9 @@ impl Question {
 }
 
 /// The kinds of line the journal knows; a line of another kind is not read back.
-const KINDS: [&str; 31] = [
+const KINDS: [&str; 32] = [
     "lots", "cours", "liste", "prix", "atelier", "clic", "fond", "heure",
-    "perso-achat", "perso-vente", "perso-ventes-absence", "perso-annonces", "perso-annonce-posee", "perso-annonce-changee", "perso-annonce-retiree",
+    "perso-achat", "perso-vente", "perso-ventes-absence", "perso-ventes-detail", "perso-annonces", "perso-annonce-posee", "perso-annonce-changee", "perso-annonce-retiree",
     "perso-inventaire", "perso-banque", "perso-stock", "perso-fiche", "perso-atelier", "perso-rune",
     "perso-combat", "perso-donjon", "perso-combat-attente", "perso-donjon-attente",
     "question-valeur", "question-lignes", "question-liste", "question-cours", "question-exemplaires", "question-annonces",
@@ -383,6 +383,7 @@ impl Journal {
             ("perso-combat" | "perso-combat-attente", _) => text("journal.about.fight").to_owned(),
             ("perso-donjon" | "perso-donjon-attente", _) => count("journal.about.dungeon", line.reference, &[]),
             ("perso-ventes-absence", _) => say("journal.about.sold_away", &[("n", &n)]),
+            ("perso-ventes-detail", _) => say("journal.about.sold_detail", &[("n", &grouped(line.reference))]),
             ("perso-annonce-changee" | "perso-annonce-retiree", _) => text("journal.about.listing").to_owned(),
             ("question-annonces" | "perso-annonces", _) if line.reference == 1 => text("journal.about.listing").to_owned(),
             ("perso-annonces" | "question-annonces", _) => say("journal.about.listings", &[("n", &grouped(line.reference))]),

@@ -139,6 +139,12 @@
      ]
     },
     {
+     "text": "o detalhe das vendas feitas na sua ausência, quando você o abre: item, rolagem, quantidade, preço e data de cada uma, com suas vendas anteriores, até as 1.000 últimas",
+     "messages": [
+      "own_sales"
+     ]
+    },
+    {
      "text": "seu total de kamas, só para a ferramenta Lucros",
      "messages": [
       "character_sheet"

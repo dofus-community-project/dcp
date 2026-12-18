@@ -55,6 +55,7 @@
       "perso-achat": "para tus herramientas: una compra en el mercadillo",
       "perso-vente": "para tus herramientas: una venta cobrada",
       "perso-ventes-absence": "para tus herramientas: el importe de cada una",
+      "perso-ventes-detail": "para tus herramientas: objeto, tirada, cantidad, precio y fecha de cada una",
       "perso-annonces": "para tus herramientas: objeto, precio y tirada de cada una",
       "perso-annonce-posee": "para tus herramientas: una puesta en venta",
       "perso-annonce-changee": "para tus herramientas: un precio cambiado",
@@ -94,6 +95,7 @@
         "other": "Una mazmorra ({n} combates)"
       },
       "sold_away": "Ventas en tu ausencia ({n})",
+      "sold_detail": "El detalle de tus ventas ({n})",
       "listing": "Tu anuncio",
       "listings": "Tus {n} anuncios",
       "item": "Objeto n.º {n}",
@@ -367,12 +369,10 @@
           "tus compras en el mercadillo",
           "tus puestas en venta, y las ventas que cobras mientras juegas",
           "el importe de las ventas hechas en tu ausencia",
+          "el detalle de las ventas hechas en tu ausencia, cuando lo abres: objeto, tirada, cantidad, precio y fecha de cada una, con tus ventas anteriores, hasta las 1.000 últimas",
           "tu banco cuando lo abres, y tu inventario, para saber lo que te queda"
         ],
-        "later": [
-          "qué objeto se vendió en tu ausencia: el juego solo da el importe",
-          "tu historial de ventas"
-        ]
+        "later": []
       },
       "follow_forge": {
         "title": "Seguimiento de forjamagia",
@@ -381,7 +381,8 @@
           "cada runa que pasas y su resultado",
           "tus compras en el mercadillo, incluidas tus runas",
           "las ventas que cobras mientras juegas",
-          "el importe de las ventas hechas en tu ausencia"
+          "el importe de las ventas hechas en tu ausencia",
+          "el detalle de las ventas hechas en tu ausencia, cuando lo abres: objeto, tirada, cantidad, precio y fecha de cada una, con tus ventas anteriores, hasta las 1.000 últimas"
         ],
         "later": [
           "cuál de tus ejemplares se vendió: el juego solo dice el objeto"
@@ -394,7 +395,8 @@
           "tu total de kamas, al conectarte y cuando abres el mercadillo o tu banco",
           "tus compras en el mercadillo",
           "tus puestas en venta, y las ventas que cobras mientras juegas",
-          "el importe de las ventas hechas en tu ausencia"
+          "el importe de las ventas hechas en tu ausencia",
+          "el detalle de las ventas hechas en tu ausencia, cuando lo abres: objeto, tirada, cantidad, precio y fecha de cada una, con tus ventas anteriores, hasta las 1.000 últimas"
         ],
         "later": []
       },

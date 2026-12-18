@@ -1413,6 +1413,9 @@ fn read_game(app: &AppHandle, chosen: &settings::Shared, marks: &marks::Marks, i
                     "purchase_notice" => note(personal::PURCHASE, numbers(&found, "values").first().copied().unwrap_or(0), described(body)),
                     "sale_notice" => note(personal::SALE, numbers(&found, "values").get(1).copied().unwrap_or(0), described(body)),
                     "offline_sales" => note(personal::SOLD_AWAY, found.content.get("sales").map_or(0, |sales| sales.list().len() as u64), described(body)),
+                    // Their detail, once the player opens it: the last sales, those made while
+                    // away the newest of them, filed under how many there are.
+                    "own_sales" => note(personal::SOLD_DETAIL, found.content.get("sales").map_or(0, |sales| sales.list().len() as u64), described(body)),
                     // The sheet always comes whole: without a total of kamas, the total is zero.
                     "character_sheet" => {
                         let told = found.content.get("sheet").and_then(|sheet| sheet.get("kamas")).and_then(protocol::Value::number);

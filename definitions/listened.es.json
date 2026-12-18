@@ -139,6 +139,12 @@
      ]
     },
     {
+     "text": "el detalle de las ventas hechas en tu ausencia, cuando lo abres: objeto, tirada, cantidad, precio y fecha de cada una, con tus ventas anteriores, hasta las 1.000 últimas",
+     "messages": [
+      "own_sales"
+     ]
+    },
+    {
      "text": "tu total de kamas, solo para la herramienta Ganancias",
      "messages": [
       "character_sheet"

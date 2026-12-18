@@ -10,8 +10,8 @@
 //! worked out here: no total, no margin, no reading of what the message means beyond its
 //! kind. The service keeps the message and derives from it, so that a definition or a formula
 //! found wrong later can be put right from what was kept. What the definitions name in these
-//! messages is numbers: items, quantities, prices, rolls, kamas. Never a name, a place or a
-//! word of the game's chat.
+//! messages is numbers: items, quantities, prices, rolls, kamas; and the time of a sale, as the
+//! game writes it. Never a name, a place or a word of the game's chat.
 //!
 //! Notes wait in a file of their own. They only leave once the service has said which kinds it
 //! takes, with the player's access, and are removed once it has confirmed them. A service
@@ -45,6 +45,10 @@ pub const SALE: &str = "perso-vente";
 /// What sold while the player was away, told at login: an amount for each sale, and nothing
 /// about which item it was (`offline_sales`).
 pub const SOLD_AWAY: &str = "perso-ventes-absence";
+/// The detail the game gives when the player opens it (`own_sales`): their last sales, up to a
+/// thousand, oldest first, each with its kamas, its item, roll and quantity, and its time. The
+/// sales made while away are the newest of them; the others come again in each detail.
+pub const SOLD_DETAIL: &str = "perso-ventes-detail";
 /// The player's listings as the marketplace gives them (`own_listings`), then each one put
 /// up (`listing_added`), repriced (`listing_changed`) or gone (`listing_removed`).
 pub const LISTINGS: &str = "perso-annonces";
@@ -65,7 +69,7 @@ pub const RUNE: &str = "perso-rune";
 /// Kinds that are a whole state and weigh a lot: a newer one replaces the one still waiting.
 const STATES: [&str; 3] = [INVENTORY, BANK, STOCK];
 /// Kinds the game repeats as they are: the same content again is not a new note.
-const REPEATED: [&str; 5] = [INVENTORY, BANK, STOCK, SHEET, LISTINGS];
+const REPEATED: [&str; 6] = [INVENTORY, BANK, STOCK, SHEET, LISTINGS, SOLD_DETAIL];
 /// Notes kept at most while the service does not take them.
 const LIMIT: usize = 5_000;
 const BATCH: usize = 100;
@@ -677,6 +681,21 @@ mod tests {
         assert!(notes.all().is_empty());
         // Nothing is taken for a tool that is off, and all of them are off unless turned on.
         assert!(!Settings::default().keeps(PURCHASE) && !Settings::default().keeps(SHEET) && !Settings::default().keeps(RUNE));
+    }
+
+    #[test]
+    fn the_same_detail_of_sales_opened_again_is_noted_once() {
+        let notes = Notes::open(None);
+        let mark = Sources::open(None).of(111);
+        // The detail opened, opened again with nothing sold in between, then after a sale: the
+        // last one holds the sales of the first, which stays waiting all the same.
+        notes.add(Note::new(290, 1000, SOLD_DETAIL, 2, "ldm", &[10, 2, 8, 1, 10, 2, 8, 2]).from_source(&mark));
+        notes.add(Note::new(290, 9000, SOLD_DETAIL, 2, "ldm", &[10, 2, 8, 1, 10, 2, 8, 2]).from_source(&mark));
+        notes.add(Note::new(290, 20000, SOLD_DETAIL, 3, "ldm", &[10, 2, 8, 1, 10, 2, 8, 2, 10, 2, 8, 3]).from_source(&mark));
+        assert_eq!(notes.all().iter().map(|note| (note.at, note.reference)).collect::<Vec<_>>(), vec![(1.0, 2), (20.0, 3)]);
+        // Another character's detail is theirs, even when it says the same.
+        notes.add(Note::new(290, 21000, SOLD_DETAIL, 2, "ldm", &[10, 2, 8, 1, 10, 2, 8, 2]).from_source(&Sources::open(None).of(222)));
+        assert_eq!(notes.all().len(), 3);
     }
 
     #[test]

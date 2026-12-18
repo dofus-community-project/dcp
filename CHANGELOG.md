@@ -3,6 +3,16 @@
 Les versions suivent la forme majeure.mineure.correctif. Chaque version publiée a sa page sur
 https://github.com/dofus-community-project/dcp/releases, avec l'installeur et ses empreintes.
 
+## 0.5.5
+
+- Écouté en plus, pour tes outils (Achat-revente, Suivi de forgemagie, Bénéfices) : le détail de
+  tes ventes faites en ton absence, quand tu l'ouvres en cliquant sur « N lots vendus » à la
+  connexion. Pour chaque vente : l'objet, son jet, la quantité, le prix et la date. Le jeu y
+  joint tes ventes d'avant, jusqu'aux 1 000 dernières : elles partent avec. « Mon commerce » sait
+  ainsi quel objet s'est vendu pendant que tu n'étais pas là, au lieu du montant seul. Rien ne
+  part si tu n'ouvres pas le détail, et le même détail, rouvert sans nouvelle vente entre-temps,
+  ne part qu'une fois.
+
 ## 0.5.4
 
 - « Mon commerce » ne montre plus les mêmes kamas sous deux personnages après une connexion. À

@@ -139,6 +139,12 @@
      ]
     },
     {
+     "text": "the detail of the sales made while you were away, when you open it: item, roll, quantity, price and date of each, with your earlier sales, up to the last 1,000",
+     "messages": [
+      "own_sales"
+     ]
+    },
+    {
      "text": "your total kamas, for the Profits tool only",
      "messages": [
       "character_sheet"

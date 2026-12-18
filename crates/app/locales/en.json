@@ -55,6 +55,7 @@
       "perso-achat": "for your tools: a Marketplace purchase",
       "perso-vente": "for your tools: a sale cashed in",
       "perso-ventes-absence": "for your tools: the amount of each",
+      "perso-ventes-detail": "for your tools: item, roll, quantity, price and date of each",
       "perso-annonces": "for your tools: item, price and roll of each",
       "perso-annonce-posee": "for your tools: an item put up for sale",
       "perso-annonce-changee": "for your tools: a price changed",
@@ -94,6 +95,7 @@
         "other": "A dungeon ({n} fights)"
       },
       "sold_away": "Sales while you were away ({n})",
+      "sold_detail": "The detail of your sales ({n})",
       "listing": "Your listing",
       "listings": "Your {n} listings",
       "item": "Item #{n}",
@@ -367,12 +369,10 @@
           "your Marketplace purchases",
           "your listings, and the sales you cash in while you play",
           "the amount of the sales made while you were away",
+          "the detail of the sales made while you were away, when you open it: item, roll, quantity, price and date of each, with your earlier sales, up to the last 1,000",
           "your bank when you open it, and your inventory, to know what you have left"
         ],
-        "later": [
-          "which item sold while you were away: the game only gives the amount",
-          "your sales history"
-        ]
+        "later": []
       },
       "follow_forge": {
         "title": "Smithmagic tracking",
@@ -381,7 +381,8 @@
           "every rune you apply and its result",
           "your Marketplace purchases, runes included",
           "the sales you cash in while you play",
-          "the amount of the sales made while you were away"
+          "the amount of the sales made while you were away",
+          "the detail of the sales made while you were away, when you open it: item, roll, quantity, price and date of each, with your earlier sales, up to the last 1,000"
         ],
         "later": [
           "which of your copies was sold: the game only says the item"
@@ -394,7 +395,8 @@
           "your total kamas, when you log in and when you open the Marketplace or your bank",
           "your Marketplace purchases",
           "your listings, and the sales you cash in while you play",
-          "the amount of the sales made while you were away"
+          "the amount of the sales made while you were away",
+          "the detail of the sales made while you were away, when you open it: item, roll, quantity, price and date of each, with your earlier sales, up to the last 1,000"
         ],
         "later": []
       },

@@ -55,6 +55,7 @@
       "perso-achat": "para suas ferramentas: uma compra no Mercado",
       "perso-vente": "para suas ferramentas: uma venda recebida",
       "perso-ventes-absence": "para suas ferramentas: o valor de cada uma",
+      "perso-ventes-detail": "para suas ferramentas: item, rolagem, quantidade, preço e data de cada uma",
       "perso-annonces": "para suas ferramentas: item, preço e rolagem de cada uma",
       "perso-annonce-posee": "para suas ferramentas: um anúncio colocado à venda",
       "perso-annonce-changee": "para suas ferramentas: um preço alterado",
@@ -94,6 +95,7 @@
         "other": "Um calabouço ({n} combates)"
       },
       "sold_away": "Vendas na sua ausência ({n})",
+      "sold_detail": "O detalhe das suas vendas ({n})",
       "listing": "Seu anúncio",
       "listings": "Seus {n} anúncios",
       "item": "Item nº {n}",
@@ -367,12 +369,10 @@
           "suas compras no Mercado",
           "seus anúncios, e suas vendas recebidas enquanto você joga",
           "o valor das suas vendas feitas na sua ausência",
+          "o detalhe das vendas feitas na sua ausência, quando você o abre: item, rolagem, quantidade, preço e data de cada uma, com suas vendas anteriores, até as 1.000 últimas",
           "seu banco quando você o abre, e seu inventário, para saber o que sobrou"
         ],
-        "later": [
-          "qual item foi vendido na sua ausência: o jogo só dá o valor",
-          "seu histórico de vendas"
-        ]
+        "later": []
       },
       "follow_forge": {
         "title": "Acompanhamento de forjamagia",
@@ -381,7 +381,8 @@
           "cada runa que você passa e o resultado dela",
           "suas compras no Mercado, incluindo suas runas",
           "suas vendas recebidas enquanto você joga",
-          "o valor das suas vendas feitas na sua ausência"
+          "o valor das suas vendas feitas na sua ausência",
+          "o detalhe das vendas feitas na sua ausência, quando você o abre: item, rolagem, quantidade, preço e data de cada uma, com suas vendas anteriores, até as 1.000 últimas"
         ],
         "later": [
           "qual dos seus exemplares foi vendido: o jogo só diz o item"
@@ -394,7 +395,8 @@
           "seu total de kamas, na conexão e quando você abre o Mercado ou o banco",
           "suas compras no Mercado",
           "seus anúncios, e suas vendas recebidas enquanto você joga",
-          "o valor das suas vendas feitas na sua ausência"
+          "o valor das suas vendas feitas na sua ausência",
+          "o detalhe das vendas feitas na sua ausência, quando você o abre: item, rolagem, quantidade, preço e data de cada uma, com suas vendas anteriores, até as 1.000 últimas"
         ],
         "later": []
       },

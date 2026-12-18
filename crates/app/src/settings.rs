@@ -120,7 +120,7 @@ impl Settings {
             // A character arriving where the player is: only for the background sharing.
             "character_seen" | "map_actors" => self.notes_background(),
             "workshop_placed" | "forge_result" => self.overlay_forge || self.share_forge || self.follow_forge,
-            "purchase_notice" | "sale_notice" | "offline_sales" => self.follow_trade || self.follow_forge || self.follow_profit,
+            "purchase_notice" | "sale_notice" | "offline_sales" | "own_sales" => self.follow_trade || self.follow_forge || self.follow_profit,
             "character_sheet" => self.follow_profit,
             // Which character a connection plays: to tell the notes of one from another's, and
             // so that what was known of the previous character (its items, its listings) is
@@ -134,9 +134,9 @@ impl Settings {
     /// Whether a kind of note about the player themselves is taken for one of their tools:
     /// buying and reselling, the follow-up of their rune work, their profits.
     pub fn keeps(&self, note: &str) -> bool {
-        use crate::personal::{BANK, BENCH, INVENTORY, LISTED, LISTINGS, PURCHASE, REPRICED, RUNE, SALE, SHEET, SOLD_AWAY, STOCK, UNLISTED};
+        use crate::personal::{BANK, BENCH, INVENTORY, LISTED, LISTINGS, PURCHASE, REPRICED, RUNE, SALE, SHEET, SOLD_AWAY, SOLD_DETAIL, STOCK, UNLISTED};
         match note {
-            PURCHASE | SALE | SOLD_AWAY => self.follow_trade || self.follow_forge || self.follow_profit,
+            PURCHASE | SALE | SOLD_AWAY | SOLD_DETAIL => self.follow_trade || self.follow_forge || self.follow_profit,
             LISTINGS | LISTED | REPRICED | UNLISTED => self.follow_trade || self.follow_profit,
             // The items for buying and reselling, the kamas for the profits: see `stock`.
             INVENTORY | BANK | STOCK => self.follow_trade || self.follow_profit,
@@ -578,7 +578,7 @@ mod tests {
     #[test]
     fn a_tool_listens_to_what_it_needs_and_to_nothing_else() {
         let quiet = Settings { overlay_market: false, share_market: false, overlay_forge: false, share_forge: false, ..Settings::default() };
-        for message in ["purchase_notice", "sale_notice", "character_sheet", "inventory", "own_listings", "forge_result", "item_offers"] {
+        for message in ["purchase_notice", "sale_notice", "own_sales", "character_sheet", "inventory", "own_listings", "forge_result", "item_offers"] {
             assert!(!quiet.listens_to(message), "{message}");
         }
         let profits = Settings { follow_profit: true, ..quiet.clone() };
@@ -586,6 +586,10 @@ mod tests {
         assert!(!profits.listens_to("forge_result") && !profits.listens_to("item_offers") && !profits.listens_to("sales_history"));
         let runes = Settings { follow_forge: true, ..quiet.clone() };
         assert!(runes.listens_to("forge_result") && runes.listens_to("workshop_placed") && runes.listens_to("sale_notice"));
+        // The detail of the sales made while away, for each of the three tools that count sales.
+        for tool in [&profits, &runes, &Settings { follow_trade: true, ..quiet.clone() }] {
+            assert!(tool.listens_to("own_sales") && tool.listens_to("offline_sales") && tool.keeps(crate::personal::SOLD_DETAIL));
+        }
         assert!(!runes.listens_to("character_sheet") && !runes.listens_to("inventory"));
         // The fourth tool orders what the others noted: it listens to nothing.
         let thread = Settings { follow_log: true, ..quiet };

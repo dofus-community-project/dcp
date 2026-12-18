@@ -500,6 +500,55 @@ mod tests {
     }
 
     #[test]
+    fn reads_the_detail_of_the_players_sales_and_leaves_any_name_behind() {
+        let all = definitions();
+        // Four sales as the game listed them on 14 December 2026, in the detail of the sales
+        // made while away (which holds the last thousand, oldest first): an item and its roll,
+        // a lot of ten resources, two lots of ten with one effect each.
+        let real = [
+            "08a089ab02123908c96c20012a0510d802407d2a04104b407e2a041024407c2a05100f40a8032a05100e40f1052a051007409c032a041001406f2a04100140751a1b323032362d31322d30355431323a31343a32312e3239373538375a28ee09",
+            "08ad09120508c613200a1a1b323032362d31322d31345431313a30333a32332e3832313832305a28ed09",
+            "08c6ca09120c08b006200a2a05100140e3041a1b323032362d31322d31345431313a31373a31312e3836363636375a28ef09",
+            "08b06d120d08a7d001200a2a05101e40c0171a1b323032362d31322d31345431313a34303a32342e3630323735395a28ef09",
+        ];
+        let sale = |hex: &str| -> Vec<u8> { (0..hex.len() / 2).map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).expect("hex")).collect() };
+        let body: Vec<u8> = real.iter().flat_map(|hex| bytes(1, &sale(hex))).collect();
+        let found = all.recognise(Direction::In, &body).expect("the detail of the sales");
+        assert_eq!(found.name, "own_sales");
+        let sales = found.content.get("sales").expect("sales").list();
+        let read = |sale: &Value| {
+            let item = sale.get("item").expect("item");
+            let number = |value: Option<&Value>| value.and_then(Value::number);
+            (number(sale.get("kamas")), number(item.get("type")), number(item.get("quantity")), item.get("effects").map_or(0, |effects| effects.list().len()), sale.get("at").and_then(Value::text).map(str::to_owned))
+        };
+        assert_eq!(read(&sales[0]), (Some(4_900_000), Some(13897), Some(1), 8, Some("2026-12-05T12:14:21".to_owned())));
+        assert_eq!(read(&sales[1]), (Some(1197), Some(2502), Some(10), 0, Some("2026-12-14T11:03:23".to_owned())));
+        assert_eq!(read(&sales[3]), (Some(14_000), Some(26663), Some(10), 1, Some("2026-12-14T11:40:24".to_owned())));
+        let roll = sales[0].get("item").and_then(|item| item.get("effects")).expect("roll").list();
+        assert_eq!((roll[0].get("effect").and_then(Value::number), roll[0].get("value").and_then(Value::number)), (Some(125), Some(344)));
+        // What may leave: each sale as the game wrote it, time included, without the number the
+        // game puts last beside each one, which only tells the message apart.
+        let plain: Vec<u8> = real.iter().map(|hex| sale(hex)).flat_map(|sale| bytes(1, &sale[..sale.len() - 3])).collect();
+        assert_eq!(all.described(Direction::In, &body), Some(plain.clone()));
+        assert_eq!(all.recognise(Direction::In, &plain).map(|found| found.content), Some(found.content.clone()));
+        // An item changed by another player carries their name beside its roll: it stays behind.
+        let sold = |changed_by: &[u8]| {
+            let item = [number(1, 14937), number(4, 1), bytes(5, &[number(2, 10), number(8, 212)].concat()), bytes(5, &[changed_by.to_vec(), number(8, 985)].concat())].concat();
+            [number(1, 3_440_000), bytes(2, &item), bytes(3, b"2026-12-08T20:22:58.528779Z")].concat()
+        };
+        let kept = all.described(Direction::In, &bytes(1, &[sold(&bytes(7, b"Somebody")), number(5, 1262)].concat())).expect("the detail of the sales");
+        assert!(!kept.windows(8).any(|window| window == b"Somebody"));
+        assert_eq!(kept, bytes(1, &sold(&[])));
+        // The amounts told at login stay what they are; a sale without its time, or the same
+        // bytes going out, are not this message.
+        let amounts = [bytes(1, &number(1, 1197)), bytes(1, &number(1, 249))].concat();
+        assert_eq!(all.recognise(Direction::In, &amounts).map(|found| found.name), Some("offline_sales".to_owned()));
+        let untimed = bytes(1, &[number(1, 1197), bytes(2, &[number(1, 2502), number(4, 10)].concat()), number(5, 1261)].concat());
+        assert_ne!(all.recognise(Direction::In, &untimed).map(|found| found.name), Some("own_sales".to_owned()));
+        assert_eq!(all.recognise(Direction::Out, &body), None);
+    }
+
+    #[test]
     fn reads_the_server_chosen_at_login_and_nothing_else_as_such() {
         let all = definitions();
         // The frame the game sent on 9 December 2026 when its player picked server 290.

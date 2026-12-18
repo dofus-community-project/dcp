@@ -55,6 +55,7 @@
       "perso-achat": "pour tes outils : un achat à l'HDV",
       "perso-vente": "pour tes outils : une vente encaissée",
       "perso-ventes-absence": "pour tes outils : le montant de chacune",
+      "perso-ventes-detail": "pour tes outils : objet, jet, quantité, prix et date de chacune",
       "perso-annonces": "pour tes outils : objet, prix et jet de chacune",
       "perso-annonce-posee": "pour tes outils : une mise en vente",
       "perso-annonce-changee": "pour tes outils : un prix changé",
@@ -94,6 +95,7 @@
         "other": "Un donjon ({n} combats)"
       },
       "sold_away": "Ventes en ton absence ({n})",
+      "sold_detail": "Le détail de tes ventes ({n})",
       "listing": "Ton annonce",
       "listings": "Tes {n} annonces",
       "item": "Objet n° {n}",
@@ -367,12 +369,10 @@
           "tes achats à l'HDV",
           "tes mises en vente, et tes ventes encaissées pendant que tu joues",
           "le montant de tes ventes faites en ton absence",
+          "le détail de tes ventes faites en ton absence, quand tu l'ouvres : objet, jet, quantité, prix et date de chacune, avec tes ventes d'avant, jusqu'aux 1 000 dernières",
           "ta banque quand tu l'ouvres, et ton inventaire, pour savoir ce qu'il te reste"
         ],
-        "later": [
-          "quel objet s'est vendu en ton absence : le jeu ne donne que le montant",
-          "ton historique des ventes"
-        ]
+        "later": []
       },
       "follow_forge": {
         "title": "Suivi de forgemagie",
@@ -381,7 +381,8 @@
           "chaque rune que tu passes et son résultat",
           "tes achats à l'HDV, dont tes runes",
           "tes ventes encaissées pendant que tu joues",
-          "le montant de tes ventes faites en ton absence"
+          "le montant de tes ventes faites en ton absence",
+          "le détail de tes ventes faites en ton absence, quand tu l'ouvres : objet, jet, quantité, prix et date de chacune, avec tes ventes d'avant, jusqu'aux 1 000 dernières"
         ],
         "later": [
           "lequel de tes exemplaires a été vendu : le jeu ne dit que l'objet"
@@ -394,7 +395,8 @@
           "ton total de kamas, à la connexion et quand tu ouvres l'HDV ou ta banque",
           "tes achats à l'HDV",
           "tes mises en vente, et tes ventes encaissées pendant que tu joues",
-          "le montant de tes ventes faites en ton absence"
+          "le montant de tes ventes faites en ton absence",
+          "le détail de tes ventes faites en ton absence, quand tu l'ouvres : objet, jet, quantité, prix et date de chacune, avec tes ventes d'avant, jusqu'aux 1 000 dernières"
         ],
         "later": []
       },

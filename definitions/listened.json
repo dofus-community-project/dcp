@@ -139,6 +139,12 @@
      ]
     },
     {
+     "text": "le détail de tes ventes faites en ton absence, quand tu l'ouvres : objet, jet, quantité, prix et date de chacune, avec tes ventes d'avant, jusqu'aux 1 000 dernières",
+     "messages": [
+      "own_sales"
+     ]
+    },
+    {
      "text": "ton total de kamas, pour l'outil Bénéfices seulement",
      "messages": [
       "character_sheet"
